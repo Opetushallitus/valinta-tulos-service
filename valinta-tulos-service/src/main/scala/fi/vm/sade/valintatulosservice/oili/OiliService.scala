@@ -10,8 +10,7 @@ import fi.vm.sade.valintatulosservice.oppijanumerorekisteri.{Henkilo, Oppijanume
 import fi.vm.sade.valintatulosservice.tarjonta.{HakuService, HakukohdeOili, OiliTarjontaHakukohdeNotImplementedException}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.ValinnantulosRepository
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
-import fi.vm.sade.valintatulosservice.{AuditInfo, ValinnantulosService}
-import org.joda.time.DateTime
+import fi.vm.sade.valintatulosservice.{AuditInfo, ClockHolder, ValinnantulosService}
 
 import java.time.OffsetDateTime
 
@@ -163,7 +162,7 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
     else if (v.ilmoittautumistila != EiTehty) false
     else ohjausparametritService.ohjausparametrit(hakuOid).fold(
       _ => false,
-      o => Ilmoittautumisaika(None, o.ilmoittautuminenPaattyy.map(new DateTime(_).withTime(23, 59, 59, 999))).aktiivinen
+      o => Ilmoittautumisaika(None, o.ilmoittautuminenPaattyy.map(_.withHour(23).withMinute(59).withSecond(59).withNano(999000000))).aktiivinen
     )
   }
 
@@ -173,6 +172,6 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
         logger.warn(s"OILI: ohjausparametrien haku epäonnistui haulle $hakuOid, sivuutetaan: ${e.getMessage}")
         false
       },
-      o => o.hakukierrosPaattyy.exists(!_.isBeforeNow)
+      o => o.hakukierrosPaattyy.exists(!_.toInstant.isBefore(ClockHolder.instant()))
     )
 }
