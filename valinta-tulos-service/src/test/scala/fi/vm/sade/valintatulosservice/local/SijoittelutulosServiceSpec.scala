@@ -9,6 +9,8 @@ import org.specs2.mock.Mockito
 import org.specs2.mutable.Specification
 import org.specs2.runner.JUnitRunner
 
+import java.time.{Clock, ZoneId}
+
 @RunWith(classOf[JUnitRunner])
 class SijoittelutulosServiceSpec extends Specification with Mockito {
 
@@ -25,7 +27,7 @@ class SijoittelutulosServiceSpec extends Specification with Mockito {
       // "kutsuttiin sittenkin" -vaitteeseen eika NPE-tyyppiseen MatchErroriin.
       sijoittelunTulosClient.fetchLatestSijoitteluAjo(any(), any()) returns None
       val service = new SijoittelutulosService(
-        raportointiService, ohjausparametritService, valintarekisteriDb, sijoittelunTulosClient)
+        raportointiService, ohjausparametritService, valintarekisteriDb, sijoittelunTulosClient, Clock.system(ZoneId.of("Europe/Helsinki")))
 
       service.haeVastaanotonAikarajaTiedot(hakuOid, hakukohdeOid, Set.empty[HakemusOid]) must_== Set.empty
 

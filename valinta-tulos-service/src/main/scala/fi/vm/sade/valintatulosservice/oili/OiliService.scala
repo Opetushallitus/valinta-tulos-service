@@ -10,16 +10,17 @@ import fi.vm.sade.valintatulosservice.oppijanumerorekisteri.{Henkilo, Oppijanume
 import fi.vm.sade.valintatulosservice.tarjonta.{HakuService, HakukohdeOili, OiliTarjontaHakukohdeNotImplementedException}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.ValinnantulosRepository
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
-import fi.vm.sade.valintatulosservice.{AuditInfo, ClockHolder, ValinnantulosService}
+import fi.vm.sade.valintatulosservice.{AuditInfo, ValinnantulosService}
 
-import java.time.OffsetDateTime
+import java.time.{Clock, OffsetDateTime}
 
 class OiliService(hakemusRepository: AtaruHakemusRepository,
                   hakuService: HakuService,
                   valinnantulosService: ValinnantulosService,
                   oppijanumerorekisteriService: OppijanumerorekisteriService,
                   valinnantulosRepository: ValinnantulosRepository,
-                  ohjausparametritService: OhjausparametritService)(implicit appConfig: VtsAppConfig) extends Logging {
+                  ohjausparametritService: OhjausparametritService,
+                  clock: Clock)(implicit appConfig: VtsAppConfig) extends Logging {
 
   def getOiliHakija(hakijaOid: HakijaOid, auditInfo: AuditInfo): Option[OiliHakija] = {
     val henkiloMap = oppijanumerorekisteriService.henkilot(Set(hakijaOid)).fold(
@@ -162,7 +163,7 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
     else if (v.ilmoittautumistila != EiTehty) false
     else ohjausparametritService.ohjausparametrit(hakuOid).fold(
       _ => false,
-      o => Ilmoittautumisaika(None, o.ilmoittautuminenPaattyy.map(_.withHour(23).withMinute(59).withSecond(59).withNano(999000000))).aktiivinen
+      o => Ilmoittautumisaika(None, o.ilmoittautuminenPaattyy.map(_.withHour(23).withMinute(59).withSecond(59).withNano(999000000))).aktiivinen(clock)
     )
   }
 
@@ -172,6 +173,6 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
         logger.warn(s"OILI: ohjausparametrien haku epäonnistui haulle $hakuOid, sivuutetaan: ${e.getMessage}")
         false
       },
-      o => o.hakukierrosPaattyy.exists(!_.toInstant.isBefore(ClockHolder.instant()))
+      o => o.hakukierrosPaattyy.exists(!_.toInstant.isBefore(clock.instant()))
     )
 }

@@ -8,7 +8,7 @@ import fi.vm.sade.valintatulosservice.ohjausparametrit.{Ohjausparametrit, Vastaa
 import fi.vm.sade.valintatulosservice.streamingresults.HakemustenTulosHakuLock
 import fi.vm.sade.valintatulosservice.tarjonta.{Haku, YhdenPaikanSaanto}
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakuOid, HakukohdeOid, Kausi, PaatettavaOpiskeluOikeus, ValpasValinnantuloksetKysely}
-import java.time.ZonedDateTime
+import java.time.{Clock, ZoneId, ZonedDateTime}
 import org.json4s.Extraction
 import org.json4s.jackson.Serialization.read
 import org.scalatra.swagger.SwaggerSupportSyntax.OperationBuilder
@@ -60,7 +60,8 @@ class PrivateValintatulosServlet(valintatulosService: ValintatulosService,
           yhdenPaikanSaanto = YhdenPaikanSaanto(voimassa = false, ""),
           nimi = Map("kieli_fi" -> "Haun nimi")),
         Ohjausparametrit(Vastaanottoaikataulu(None, None), Some(ZonedDateTime.now().plusDays(10)), Some(ZonedDateTime.now().plusDays(30)), Some(ZonedDateTime.now().plusDays(60)), None, None, None, true, true, true),
-        hasHetu = true
+        hasHetu = true,
+        clock = Clock.system(ZoneId.of("Europe/Helsinki"))
       )
     )
   )

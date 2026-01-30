@@ -19,6 +19,7 @@ import org.specs2.runner.JUnitRunner
 import org.specs2.specification.Scope
 import slick.dbio.DBIO
 
+import java.time.{Clock, ZoneId}
 import scala.concurrent.duration.Duration
 
 @RunWith(classOf[JUnitRunner])
@@ -61,7 +62,8 @@ class ValintatulosServicePaattyneetOpiskeluoikeudetSpec extends Specification {
       hakijaVastaanottoRepository,
       mock[HakukohdeRecordService],
       mock[ValintarekisteriValintatulosDao],
-      mock[KoodistoService]
+      mock[KoodistoService],
+      Clock.system(ZoneId.of("Europe/Helsinki"))
     )
 
     val hakuOid = HakuOid("1.2.246.562.29.00000000000000000001")
