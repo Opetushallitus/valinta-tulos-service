@@ -13,7 +13,7 @@ import fi.vm.sade.valintatulosservice.valintarekisteri.db.SessionRepository
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
 import org.json4s.Extraction
 
-import java.time.{Clock, ZoneId, ZonedDateTime}
+import java.time.ZonedDateTime
 import org.json4s.jackson.Serialization.read
 import org.scalatra._
 import org.scalatra.swagger.SwaggerSupportSyntax.OperationBuilder
@@ -61,7 +61,8 @@ class ValintatulosServlet(audit: Audit,
   }
 
   val ilmoittautumisenAikaleima: Option[Date] = Option(new Date())
-  lazy val exampleHakemuksenTulos = Hakemuksentulos(
+
+  private lazy val exampleHakemuksenTulos = Hakemuksentulos(
     HakuOid("2.2.2.2"),
     HakemusOid("4.3.2.1"),
     "1.3.3.1",
@@ -85,7 +86,7 @@ class ValintatulosServlet(audit: Audit,
           nimi = Map("kieli_fi" -> "Haun nimi")),
         Ohjausparametrit(Vastaanottoaikataulu(None, None), Some(ZonedDateTime.now().plusDays(10)), Some(ZonedDateTime.now().plusDays(30)), Some(ZonedDateTime.now().plusDays(60)), None, None, None, true, true, true),
         hasHetu = true,
-        clock = Clock.system(ZoneId.of("Europe/Helsinki"))
+        timeUtil = TimeUtil()
       )
     )
   )

@@ -1,5 +1,6 @@
 package fi.vm.sade.valintatulosservice.local
 
+import fi.vm.sade.valintatulosservice.TimeUtil
 import fi.vm.sade.valintatulosservice.ohjausparametrit.OhjausparametritService
 import fi.vm.sade.valintatulosservice.sijoittelu.{SijoittelutulosService, ValintarekisteriRaportointiService, ValintarekisteriSijoittelunTulosClient}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.impl.ValintarekisteriDb
@@ -8,8 +9,6 @@ import org.junit.runner.RunWith
 import org.specs2.mock.Mockito
 import org.specs2.mutable.Specification
 import org.specs2.runner.JUnitRunner
-
-import java.time.{Clock, ZoneId}
 
 @RunWith(classOf[JUnitRunner])
 class SijoittelutulosServiceSpec extends Specification with Mockito {
@@ -27,7 +26,7 @@ class SijoittelutulosServiceSpec extends Specification with Mockito {
       // "kutsuttiin sittenkin" -vaitteeseen eika NPE-tyyppiseen MatchErroriin.
       sijoittelunTulosClient.fetchLatestSijoitteluAjo(any(), any()) returns None
       val service = new SijoittelutulosService(
-        raportointiService, ohjausparametritService, valintarekisteriDb, sijoittelunTulosClient, Clock.system(ZoneId.of("Europe/Helsinki")))
+        raportointiService, ohjausparametritService, valintarekisteriDb, sijoittelunTulosClient, TimeUtil())
 
       service.haeVastaanotonAikarajaTiedot(hakuOid, hakukohdeOid, Set.empty[HakemusOid]) must_== Set.empty
 

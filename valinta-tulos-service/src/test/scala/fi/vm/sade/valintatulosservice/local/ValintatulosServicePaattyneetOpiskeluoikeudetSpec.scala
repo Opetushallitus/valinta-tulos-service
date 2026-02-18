@@ -1,6 +1,6 @@
 package fi.vm.sade.valintatulosservice.local
 
-import fi.vm.sade.valintatulosservice.ValintatulosService
+import fi.vm.sade.valintatulosservice.{TimeUtil, ValintatulosService}
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig.VtsAppConfig
 import fi.vm.sade.valintatulosservice.domain.{Hakemuksentulos, Hakutoiveentulos}
 import fi.vm.sade.valintatulosservice.hakemus.HakemusRepository
@@ -19,7 +19,6 @@ import org.specs2.runner.JUnitRunner
 import org.specs2.specification.Scope
 import slick.dbio.DBIO
 
-import java.time.{Clock, ZoneId}
 import scala.concurrent.duration.Duration
 
 @RunWith(classOf[JUnitRunner])
@@ -63,7 +62,7 @@ class ValintatulosServicePaattyneetOpiskeluoikeudetSpec extends Specification {
       mock[HakukohdeRecordService],
       mock[ValintarekisteriValintatulosDao],
       mock[KoodistoService],
-      Clock.system(ZoneId.of("Europe/Helsinki"))
+      TimeUtil()
     )
 
     val hakuOid = HakuOid("1.2.246.562.29.00000000000000000001")

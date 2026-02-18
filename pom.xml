@@ -379,16 +379,6 @@
                 <groupId>org.json4s</groupId>
                 <artifactId>json4s-ext_2.13</artifactId>
                 <version>${json4s.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>joda-time</groupId>
-                        <artifactId>joda-time</artifactId>
-                    </exclusion>
-                    <exclusion>
-                        <groupId>org.joda</groupId>
-                        <artifactId>joda-convert</artifactId>
-                    </exclusion>
-                </exclusions>
             </dependency>
             <dependency>
                 <groupId>org.json4s</groupId>
@@ -605,6 +595,9 @@
                 <version>${logback-access.version}</version>
             </dependency>
 
+            <!-- Transitiiviset riippuvuudet -->
+
+            <!-- Versioristiriidat -->
             <!-- fi.vm.sade:valinta-tulos-valintarekisteri-db:8.6.0-SNAPSHOT vs fi.vm.sade.valintaperusteet:valintaperusteet-api:8.2-SNAPSHOT -->
             <dependency>
                 <groupId>org.yaml</groupId>
@@ -623,11 +616,17 @@
                 <artifactId>jakarta.validation-api</artifactId>
                 <version>3.1.1</version>
             </dependency>
-            <!-- joda-time is required at runtime by Casbah MongoDB driver -->
             <dependency>
+                <!-- org.json4s:json4s-ext_2.11:3.5.3 vs org.mongodb:casbah-commons_2.11:3.1.0 vs org.mock-server:mockserver-netty:3.10.4 -->
                 <groupId>joda-time</groupId>
                 <artifactId>joda-time</artifactId>
                 <version>2.9.5</version>
+            </dependency>
+            <dependency>
+                <!-- org.json4s:json4s-ext_2.11:3.5.3 vs org.mongodb:casbah-commons_2.11:3.1.0 -->
+                <groupId>org.joda</groupId>
+                <artifactId>joda-convert</artifactId>
+                <version>1.8.1</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

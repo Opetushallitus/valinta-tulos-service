@@ -35,7 +35,6 @@ import fi.vm.sade.valintatulosservice.vastaanottomeili._
 import org.apache.log4j.LogManager
 import org.scalatra._
 
-import java.time.{Clock, ZoneId}
 import java.util
 import javax.servlet.{DispatcherType, ServletContext}
 
@@ -65,7 +64,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
       SijoitteluFixtures(valintarekisteriDb).importFixture("yksi-lisajono.json")
     }
 
-    lazy val clock: Clock = Clock.system(ZoneId.of("Europe/Helsinki"))
+    lazy val timeUtil: TimeUtil = TimeUtil()
     lazy val organisaatioService = OrganisaatioService(appConfig)
     lazy val koodistoService = if (appConfig.isInstanceOf[StubbedExternalDeps]) {
       new StubbedKoodistoService
@@ -99,13 +98,13 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         valintarekisteriValintatulosDao,
         valintarekisteriSijoittelunTulosClient,
         new ValintarekisteriHakijaDTOClientImpl(valintarekisteriRaportointiService, valintarekisteriSijoittelunTulosClient, valintarekisteriDb))
-    lazy val sijoittelutulosService = new SijoittelutulosService(raportointiService, cachedOhjausparametritService, valintarekisteriDb, sijoittelunTulosClient, clock)
+    lazy val sijoittelutulosService = new SijoittelutulosService(raportointiService, cachedOhjausparametritService, valintarekisteriDb, sijoittelunTulosClient, timeUtil)
     lazy val hakuAppRepository = new HakuAppRepository()
     lazy val ataruHakemusRepository = new AtaruHakemusRepository(appConfig)
     lazy val oppijanumerorekisteriService = new OppijanumerorekisteriService(appConfig)
     lazy val ataruHakemusTarjontaEnricher = new AtaruHakemusEnricher(appConfig, hakuService, oppijanumerorekisteriService)
     lazy val hakemusRepository = new HakemusRepository(hakuAppRepository, ataruHakemusRepository, ataruHakemusTarjontaEnricher)
-    lazy val valintatulosService = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, cachedOhjausparametritService, hakemusRepository, valintarekisteriDb, hakuService, valintarekisteriDb, hakukohdeRecordService, valintatulosDao, koodistoService, clock)(appConfig)
+    lazy val valintatulosService = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, cachedOhjausparametritService, hakemusRepository, valintarekisteriDb, hakuService, valintarekisteriDb, hakukohdeRecordService, valintatulosDao, koodistoService, timeUtil)(appConfig)
     lazy val streamingValintatulosService = new StreamingValintatulosService(valintatulosService, valintarekisteriDb, hakijaDTOClient)(appConfig)
     lazy val vastaanottoService = new VastaanottoService(hakuService, hakukohdeRecordService, valintatulosService, valintarekisteriDb, cachedOhjausparametritService, sijoittelutulosService, hakemusRepository, valintarekisteriDb)
     lazy val ilmoittautumisService = new IlmoittautumisService(valintatulosService, valintarekisteriDb, valintarekisteriDb)
@@ -125,7 +124,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         appConfig,
         audit,
         hakemusRepository,
-        clock)
+        timeUtil)
     lazy val valintojenToteuttaminenService = new ValintojenToteuttaminenService(valintarekisteriDb)
     lazy val hyvaksymiskirjeService = new HyvaksymiskirjeService(valintarekisteriDb, hakuService, audit, authorizer)
     lazy val lukuvuosimaksuService = new LukuvuosimaksuService(valintarekisteriDb, audit)
@@ -180,7 +179,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         "/cas/haku", "cas/haku")
       context.mount(new KelaServlet(audit, new KelaService(HakijaResolver(appConfig), hakuService, valintarekisteriDb), valintarekisteriDb), "/cas/kela", "cas/kela")
       context.mount(new MigriServlet(audit, new MigriService(hakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, lukuvuosimaksuService, HakijaResolver(appConfig)), valintarekisteriDb), "/cas/migri", "cas/migri")
-      context.mount(new OiliServlet(audit, new OiliService(ataruHakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, cachedOhjausparametritService, clock), valintarekisteriDb), "/cas/oili", "cas/oili")
+      context.mount(new OiliServlet(audit, new OiliService(ataruHakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, cachedOhjausparametritService, timeUtil), valintarekisteriDb), "/cas/oili", "cas/oili")
 
       val valintaesitysService = new ValintaesitysService(hakuService, authorizer, valintarekisteriDb, valintarekisteriDb, audit)
 
@@ -213,7 +212,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
       context.mount(new PaatettavatOpiskeluoikeudetServlet(suorituspalveluService, valintarekisteriDb, audit), "/auth/paatettavat-opiskeluoikeudet", "auth/paatettavat-opiskeluoikeudet")
 
       lazy val mailPollerRepository: MailPollerRepository = valintarekisteriDb
-      lazy val mailPoller: MailPoller = new MailPoller(mailPollerRepository, valintatulosService, hakuService, hakemusRepository, cachedOhjausparametritService, appConfig.settings, clock)
+      lazy val mailPoller: MailPoller = new MailPoller(mailPollerRepository, valintatulosService, hakuService, hakemusRepository, cachedOhjausparametritService, appConfig.settings, timeUtil)
       lazy val mailDecorator: MailDecorator = new MailDecorator(hakuService, oppijanTunnistusService, cachedOhjausparametritService, suorituspalveluService)
       context.mount(new PublicEmailStatusServlet(mailPoller, valintarekisteriDb, audit), "/auth/vastaanottoposti", "auth/vastaanottoposti")
 

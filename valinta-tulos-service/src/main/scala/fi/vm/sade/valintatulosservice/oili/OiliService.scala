@@ -2,7 +2,6 @@ package fi.vm.sade.valintatulosservice.oili
 
 import fi.vm.sade.sijoittelu.domain.ValintatuloksenTila
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig.VtsAppConfig
-import fi.vm.sade.valintatulosservice.domain.Ilmoittautumisaika
 import fi.vm.sade.valintatulosservice.hakemus.{AtaruHakemus, AtaruHakemusRepository, WithHakemusOids}
 import fi.vm.sade.valintatulosservice.logging.Logging
 import fi.vm.sade.valintatulosservice.ohjausparametrit.OhjausparametritService
@@ -10,9 +9,9 @@ import fi.vm.sade.valintatulosservice.oppijanumerorekisteri.{Henkilo, Oppijanume
 import fi.vm.sade.valintatulosservice.tarjonta.{HakuService, HakukohdeOili, OiliTarjontaHakukohdeNotImplementedException}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.ValinnantulosRepository
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
-import fi.vm.sade.valintatulosservice.{AuditInfo, ValinnantulosService}
+import fi.vm.sade.valintatulosservice.{AuditInfo, TimeUtil, ValinnantulosService}
 
-import java.time.{Clock, OffsetDateTime}
+import java.time.OffsetDateTime
 
 class OiliService(hakemusRepository: AtaruHakemusRepository,
                   hakuService: HakuService,
@@ -20,7 +19,7 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
                   oppijanumerorekisteriService: OppijanumerorekisteriService,
                   valinnantulosRepository: ValinnantulosRepository,
                   ohjausparametritService: OhjausparametritService,
-                  clock: Clock)(implicit appConfig: VtsAppConfig) extends Logging {
+                  timeUtil: TimeUtil)(implicit appConfig: VtsAppConfig) extends Logging {
 
   def getOiliHakija(hakijaOid: HakijaOid, auditInfo: AuditInfo): Option[OiliHakija] = {
     val henkiloMap = oppijanumerorekisteriService.henkilot(Set(hakijaOid)).fold(
@@ -163,7 +162,7 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
     else if (v.ilmoittautumistila != EiTehty) false
     else ohjausparametritService.ohjausparametrit(hakuOid).fold(
       _ => false,
-      o => Ilmoittautumisaika(None, o.ilmoittautuminenPaattyy.map(_.withHour(23).withMinute(59).withSecond(59).withNano(999000000))).aktiivinen(clock)
+      o => timeUtil.currentlyWithin(None, o.ilmoittautuminenPaattyy.map(TimeUtil.atEndOfDay))
     )
   }
 
@@ -173,6 +172,6 @@ class OiliService(hakemusRepository: AtaruHakemusRepository,
         logger.warn(s"OILI: ohjausparametrien haku epäonnistui haulle $hakuOid, sivuutetaan: ${e.getMessage}")
         false
       },
-      o => o.hakukierrosPaattyy.exists(!_.toInstant.isBefore(clock.instant()))
+      o => o.hakukierrosPaattyy.exists(!timeUtil.isBeforeNow(_))
     )
 }
