@@ -10,6 +10,7 @@ import org.scalatra._
 import java.net.InetAddress
 import java.util.UUID
 import javax.servlet.http.HttpServletRequest
+import scala.util.Try
 
 trait CasAuthenticatedServlet { this:ScalatraServlet with Logging =>
   def sessionRepository: SessionRepository
@@ -17,7 +18,7 @@ trait CasAuthenticatedServlet { this:ScalatraServlet with Logging =>
   protected def authenticate: Authenticated = {
     cookies.get("session")
       .orElse(Option(request.getAttribute("session")).map(_.toString))
-      .map(UUID.fromString)
+      .flatMap(id => Try(UUID.fromString(id)).toOption)
       .flatMap(id => sessionRepository.get(id).map(session => Authenticated(id, session)))
       .getOrElse(throw new AuthenticationFailedException("No session found"))
   }
