@@ -1,13 +1,13 @@
 package fi.vm.sade.valintatulosservice
 
+import java.util
 import java.util.Calendar
 import java.util.concurrent.{ScheduledThreadPoolExecutor, TimeUnit}
 
 import ch.qos.logback.access.jetty.RequestLogImpl
-import org.eclipse.jetty.ee10.servlet.{ServletContextHandler, ServletHolder}
-import org.eclipse.jetty.server.handler.{ContextHandler, ContextHandlerCollection, ResourceHandler}
+import jakarta.servlet.DispatcherType
+import org.eclipse.jetty.ee10.servlet.{FilterHolder, ServletContextHandler, ServletHolder}
 import org.eclipse.jetty.server.{RequestLog, Server}
-import org.eclipse.jetty.util.resource.ResourceFactory
 import org.slf4j.LoggerFactory
 import org.eclipse.jetty.server.ServerConnector
 
@@ -19,34 +19,17 @@ object HenkiloviiteSynchronizerApp {
     val henkiloviiteClient = new HenkiloviiteClient(config.authentication)
     val db = new HenkiloviiteDb(config.db)
     val synchronizer = new HenkiloviiteSynchronizer(henkiloviiteClient, db)
-    val servlet = new HenkiloviiteSynchronizerServlet(synchronizer, config.scheduler.intervalHours)
-    val buildversionServlet = new BuildversionServlet()
-
-    val server = new Server()
-    val http = new ServerConnector(server)
-    http.setPort(config.port)
-    http.setIdleTimeout(config.idleTimeoutSeconds * 1000)
-    server.addConnector(http)
-
-    val servletContext = new ServletContextHandler()
-    servletContext.setContextPath("/valinta-tulos-henkiloviite-synchronizer")
-    servletContext.addServlet(new ServletHolder(buildversionServlet), "/buildversion.txt")
-    servletContext.addServlet(new ServletHolder(servlet), "/")
-
-    val resourceContext = new ContextHandler
-    resourceContext.setContextPath("/valinta-tulos-henkiloviite-synchronizer/html")
-    val resourceHandler = new ResourceHandler
-    resourceHandler.setDirAllowed(false)
-    resourceHandler.setBaseResource(ResourceFactory.of(server).newClassLoaderResource("fi/vm/sade/valintatulosservice/html"))
-    resourceHandler.setWelcomeFiles("index.html")
-    resourceContext.setHandler(resourceHandler)
-
-    val rootContextHandlers = new ContextHandlerCollection
-    rootContextHandlers.setHandlers(resourceContext, servletContext)
+    val server = createServer(
+      config.port,
+      config.idleTimeoutSeconds,
+      synchronizer,
+      config.scheduler.intervalHours,
+      config.login,
+      new CasTicketValidator(config.login.casUrl, config.login.service, HenkiloviiteClient.callerId),
+      new SessionStore())
 
     // Jetty 12:ssa ei ole enää RequestLogHandleria, vaan pyyntöloki asetetaan suoraan palvelimelle.
     server.setRequestLog(requestLog(config))
-    server.setHandler(rootContextHandlers)
 
     val synchronizerScheduler = startScheduledSynchronization(config.scheduler, synchronizer)
     Runtime.getRuntime.addShutdownHook(new Thread(new Runnable {
@@ -57,6 +40,38 @@ object HenkiloviiteSynchronizerApp {
     }))
     server.start()
     server.join()
+  }
+
+  val contextPath = "/valinta-tulos-henkiloviite-synchronizer"
+
+  /**
+   * Vain /buildversion.txt on autentikoimaton. Muut rajapinnat ovat /auth-polun alla, ja AuthenticationFilter vaatii
+   * niiltä kirjautumisen ja rekisterinpitäjän oikeuden.
+   */
+  def createServer(port: Int,
+                   idleTimeoutSeconds: Long,
+                   synchronizer: HenkiloviiteSynchronizer,
+                   schedulerIntervalHours: Option[Long],
+                   login: LoginConfiguration,
+                   ticketValidator: TicketValidator,
+                   sessionStore: SessionStore): Server = {
+    val server = new Server()
+    val http = new ServerConnector(server)
+    http.setPort(port)
+    http.setIdleTimeout(idleTimeoutSeconds * 1000)
+    server.addConnector(http)
+
+    val synchronizerServlet = new ServletHolder(new HenkiloviiteSynchronizerServlet(synchronizer, schedulerIntervalHours))
+    val servletContext = new ServletContextHandler()
+    servletContext.setContextPath(contextPath)
+    servletContext.addServlet(new ServletHolder(new BuildversionServlet()), "/buildversion.txt")
+    servletContext.addServlet(new ServletHolder(new LoginServlet(login.casUrl, login.service, ticketValidator, sessionStore, contextPath)), Authentication.loginPath)
+    servletContext.addServlet(synchronizerServlet, HenkiloviiteSynchronizerServlet.synchronizePath)
+    servletContext.addServlet(synchronizerServlet, HenkiloviiteSynchronizerServlet.statusPath)
+    servletContext.addFilter(new FilterHolder(new AuthenticationFilter(sessionStore)), "/auth/*", util.EnumSet.of(DispatcherType.REQUEST))
+
+    server.setHandler(servletContext)
+    server
   }
 
   private def requestLog(config: Configuration): RequestLog = {
