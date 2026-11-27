@@ -140,6 +140,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${plugin.maven-surefire-plugin.version}</version>
+                <configuration>
+                    <!-- Surefiren oletus ei poimi *Spec-luokkia -->
+                    <includes>
+                        <include>**/*Spec.java</include>
+                    </includes>
+                </configuration>
             </plugin>
             <plugin>
                 <artifactId>maven-assembly-plugin</artifactId>
