@@ -7,6 +7,15 @@ sealed trait Ensikertalaisuus {
 }
 
 object Ensikertalaisuus {
+  // Organisaatiot, joiden (ja joiden aliorganisaatioiden) hakukohteiden vastaanotot eivät päätä ensikertalaisuutta.
+  // Poikkeus koskee vain vastaanotot-taulua: vanhat_vastaanotot-taulun rivejä ei rajata pois, koska
+  // Högskolan på Åland ei ole tähän mennessä käyttänyt Opintopolkua hakujärjestelmänä, joten sillä ei ole
+  // vanhoja vastaanottoja. Vastaanottoja tulee vasta jatkossa, ja ne tallentuvat vastaanotot-tauluun.
+  // Jos listaan lisätään organisaatio, jolla on vanhoja vastaanottoja, myös vanhat_vastaanotot pitää
+  // huomioida (taulussa on tarjoaja-sarake).
+  val HOGSKOLAN_PA_ALAND_OID = "1.2.246.562.10.444626308710"
+  val poikkeusTarjoajaOids: Set[String] = Set(HOGSKOLAN_PA_ALAND_OID)
+
   def apply(personOid: String, paattyi: Option[Date]): Ensikertalaisuus = paattyi match {
     case Some(paattyiJo) => EiEnsikertalainen(personOid, paattyiJo)
     case None => Ensikertalainen(personOid)
