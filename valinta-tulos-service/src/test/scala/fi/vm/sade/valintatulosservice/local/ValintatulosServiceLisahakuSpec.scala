@@ -26,10 +26,14 @@ class ValintatulosServiceLisahakuSpec extends ITSpecification with TimeWarp {
     "yhteishaun lisähaku korkeakouluihin" in {
       val hakuFixture = HakuFixtures.korkeakouluLisahaku1
       val hakemusFixtures = List("00000878230")
-      "ei tuloksia, ei julkaistavaa" in {
+      "ilman sijoittelutuloksia hakutoiveet ovat kesken eikä hakukohdetietoja haeta" in {
         useFixture("ei-tuloksia.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
-        checkHakutoiveState(getHakutoive("1.2.246.562.14.2013120515524070995659"), Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
-        checkHakutoiveState(getHakutoive("1.2.246.562.14.2014022408541751568934"), Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+        val ensimmainenHakutoive = getHakutoive("1.2.246.562.14.2013120515524070995659")
+        val toinenHakutoive = getHakutoive("1.2.246.562.14.2014022408541751568934")
+        checkHakutoiveState(ensimmainenHakutoive, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+        checkHakutoiveState(toinenHakutoive, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+        valintarekisteriDb.findHakukohde(ensimmainenHakutoive.hakukohdeOid) must beNone
+        valintarekisteriDb.findHakukohde(toinenHakutoive.hakukohdeOid) must beNone
       }
       "molemmat vastaanotettavissa" in {
         useFixture("lisahaku-vastaanotettavissa.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
