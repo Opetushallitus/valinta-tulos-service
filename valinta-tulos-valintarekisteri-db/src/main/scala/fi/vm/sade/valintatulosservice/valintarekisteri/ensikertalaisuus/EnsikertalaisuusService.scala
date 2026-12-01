@@ -11,9 +11,6 @@ import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{Ensikertalaisuus,
  */
 class EnsikertalaisuusService(ensikertalaisuusRepository: EnsikertalaisuusRepository, hakuService: HakuService) {
 
-  def findEnsikertalaisuus(personOid: String, koulutuksenAlkamisKausi: Kausi): Ensikertalaisuus =
-    ensikertalaisuusRepository.findEnsikertalaisuus(personOid, koulutuksenAlkamisKausi, ohitettavatHakukohdeOidit)
-
   def findEnsikertalaisuus(personOids: Set[String], koulutuksenAlkamisKausi: Kausi): Set[Ensikertalaisuus] =
     ensikertalaisuusRepository.findEnsikertalaisuus(personOids, koulutuksenAlkamisKausi, ohitettavatHakukohdeOidit)
 

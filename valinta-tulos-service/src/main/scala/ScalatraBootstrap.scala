@@ -7,7 +7,7 @@ import fi.vm.sade.valintatulosservice._
 import fi.vm.sade.valintatulosservice.config.EmailerRegistry.EmailerRegistry
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig.{Dev, IT, VtsAppConfig}
 import fi.vm.sade.valintatulosservice.config.{EmailerRegistry, StubbedExternalDeps, VtsAppConfig}
-import fi.vm.sade.valintatulosservice.ensikertalaisuus.{AuthenticatedEnsikertalaisuusServlet, EnsikertalaisuusServlet}
+import fi.vm.sade.valintatulosservice.ensikertalaisuus.AuthenticatedEnsikertalaisuusServlet
 import fi.vm.sade.valintatulosservice.hakemus.{AtaruHakemusEnricher, AtaruHakemusRepository, HakemuspalveluKatseluoikeus, HakemusRepository, HakuAppRepository, HenkilonTietojenKatseluoikeus, RemoteHakemuspalveluPermissionClient, StubbedHenkilonTietojenKatseluoikeus}
 import fi.vm.sade.valintatulosservice.hakukohderyhmat.HakukohderyhmaService
 import fi.vm.sade.valintatulosservice.kela.KelaService
@@ -152,7 +152,6 @@ class ScalatraBootstrap extends LifeCycle with Logging {
       context.mount(new LukuvuosimaksuServletWithoutCAS(lukuvuosimaksuService), "/lukuvuosimaksu", "lukuvuosimaksu")
       context.mount(new PrivateValintatulosServlet(valintatulosService, hakemustenTulosHakuLock), "/haku", "haku")
       lazy val ensikertalaisuusService = new EnsikertalaisuusService(valintarekisteriDb, hakuService)
-      context.mount(new EnsikertalaisuusServlet(ensikertalaisuusService, appConfig.settings.valintaRekisteriEnsikertalaisuusMaxPersonOids), "/ensikertalaisuus", "ensikertalaisuus")
       lazy val henkilonTietojenKatseluoikeus: HenkilonTietojenKatseluoikeus = if (appConfig.isInstanceOf[StubbedExternalDeps]) {
         new StubbedHenkilonTietojenKatseluoikeus
       } else {

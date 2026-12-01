@@ -11,6 +11,5 @@ trait EnsikertalaisuusRepository {
    * Annettujen hakukohteiden vastaanottoja ei huomioida ensikertalaisuuden päättymisessä.
    * Älä kutsu suoraan vaan käytä EnsikertalaisuusServiceä, joka välittää poikkeustarjoajien hakukohteet.
    */
-  def findEnsikertalaisuus(personOid: String, koulutuksenAlkamisKausi: Kausi, ohitettavatHakukohdeOidit: Set[HakukohdeOid]): Ensikertalaisuus
   def findEnsikertalaisuus(personOids: Set[String], koulutuksenAlkamisKausi: Kausi, ohitettavatHakukohdeOidit: Set[HakukohdeOid]): Set[Ensikertalaisuus]
 }

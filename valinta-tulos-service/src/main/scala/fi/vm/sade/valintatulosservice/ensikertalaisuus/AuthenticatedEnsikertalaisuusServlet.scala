@@ -2,18 +2,21 @@ package fi.vm.sade.valintatulosservice.ensikertalaisuus
 
 import fi.vm.sade.auditlog.{Audit, Changes, Target}
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig.VtsAppConfig
-import fi.vm.sade.valintatulosservice.ensikertalaisuus.EnsikertalaisuusServlet._
+import fi.vm.sade.valintatulosservice.ensikertalaisuus.AuthenticatedEnsikertalaisuusServlet._
 import fi.vm.sade.security.AuthorizationFailedException
 import fi.vm.sade.valintatulosservice.hakemus.HenkilonTietojenKatseluoikeus
+import fi.vm.sade.valintatulosservice.json.JsonFormats
 import fi.vm.sade.valintatulosservice.security.Role
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.SessionRepository
+import fi.vm.sade.valintatulosservice.valintarekisteri.domain.Kausi
 import fi.vm.sade.valintatulosservice.valintarekisteri.ensikertalaisuus.EnsikertalaisuusService
 import fi.vm.sade.valintatulosservice.{Authenticated, CasAuthenticatedServlet, VastaanottotietojenLuku, VtsServletBase}
 import org.json4s.Formats
+import org.json4s.jackson.Serialization.read
 import org.scalatra.swagger._
 
 /**
- * Ensikertalaisuus-rajapintojen autentikoidut versiot. Rekisterinpitäjällä tarkoitetaan kutsujaa, jolla on
+ * Ensikertalaisuus-rajapinnat. Rekisterinpitäjällä tarkoitetaan kutsujaa, jolla on
  * VALINTATULOSSERVICE_CRUD-oikeus OPH:n organisaatiolla.
  *
  * - POST /: vain rekisterinpitäjä
@@ -26,7 +29,7 @@ class AuthenticatedEnsikertalaisuusServlet(audit: Audit,
                                            katseluoikeus: HenkilonTietojenKatseluoikeus)
                                           (implicit val swagger: Swagger, appConfig: VtsAppConfig)
   extends VtsServletBase with CasAuthenticatedServlet with EnsikertalaisuusSwagger {
-  override implicit val jsonFormats: Formats = EnsikertalaisuusServlet.ensikertalaisuusJsonFormats
+  override implicit val jsonFormats: Formats = AuthenticatedEnsikertalaisuusServlet.ensikertalaisuusJsonFormats
 
   override protected def applicationDescription: String = "Ensikertalaisuus-tiedon vastaanotto-osuus (CAS-autentikoitu)"
 
@@ -53,5 +56,23 @@ class AuthenticatedEnsikertalaisuusServlet(audit: Audit,
 
     val henkilot = henkiloOids(request.body, maxHenkiloOids)
     ensikertalaisuusService.findEnsikertalaisuus(henkilot, parseKausi(params("koulutuksenAlkamiskausi")))
+  }
+}
+
+object AuthenticatedEnsikertalaisuusServlet {
+  val ensikertalaisuusJsonFormats: Formats = JsonFormats.jsonFormats
+
+  def parseKausi(d: String): Kausi = Kausi(d)
+
+  def henkiloOid(oid: String): String = {
+    require(oid.startsWith("1.2.246.562.24.") || oid.startsWith("1.2.246.562.98."), "Illegal henkilo oid")
+    oid
+  }
+
+  def henkiloOids(body: String, maxHenkiloOids: Int): Set[String] = {
+    implicit val formats: Formats = ensikertalaisuusJsonFormats
+    val henkilot = read[Set[String]](body).map(henkiloOid)
+    if (henkilot.size > maxHenkiloOids) throw new IllegalArgumentException(s"Too many henkilo oids (limit is $maxHenkiloOids, got ${henkilot.size})")
+    henkilot
   }
 }

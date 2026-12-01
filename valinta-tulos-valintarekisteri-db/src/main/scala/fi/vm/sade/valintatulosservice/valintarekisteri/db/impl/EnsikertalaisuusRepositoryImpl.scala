@@ -28,26 +28,6 @@ trait EnsikertalaisuusRepositoryImpl extends EnsikertalaisuusRepository with Val
     }
   }
 
-  override def findEnsikertalaisuus(personOid: String, koulutuksenAlkamisKausi: Kausi, ohitettavatHakukohdeOidit: Set[HakukohdeOid]): Ensikertalaisuus = {
-    val ohitettavatEhto = ohitettavatHakukohteetEhto("newest_vastaanotot.hakukohde", ohitettavatHakukohdeOidit)
-    val d = runBlocking(
-      sql"""with old_vastaanotot as (
-                select "timestamp", koulutuksen_alkamiskausi from vanhat_vastaanotot
-                where kk_tutkintoon_johtava
-                    and (henkilo in (select linked_oid from henkiloviitteet where person_oid = ${personOid})
-                    or vanhat_vastaanotot.henkilo = ${personOid})
-            )
-            select min(all_vastaanotot."timestamp")
-            from (select "timestamp", koulutuksen_alkamiskausi from newest_vastaanotot
-                  where newest_vastaanotot.henkilo = ${personOid}
-                      and newest_vastaanotot.kk_tutkintoon_johtava
-                      #$ohitettavatEhto
-                  union
-                  select "timestamp", koulutuksen_alkamiskausi from old_vastaanotot) as all_vastaanotot
-            where all_vastaanotot.koulutuksen_alkamiskausi >= ${koulutuksenAlkamisKausi.toKausiSpec}""".as[Option[java.sql.Timestamp]])
-    Ensikertalaisuus(personOid, d.head)
-  }
-
   override def findVastaanottoHistory(personOid: String): VastaanottoHistoria = {
     val newList = runBlocking(
       sql"""select haku_oid, hakukohde, "action", "timestamp"

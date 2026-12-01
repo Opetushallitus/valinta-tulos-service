@@ -31,12 +31,17 @@ object DefaultHttpClient {
   def postJson(url: String,
                body: String,
                connTimeout: Int = defaultRequestTimeout,
-               readTimeout: Int = defaultReadTimeout)(clientCallerId: String): Response = client.preparePost(url)
-    .setBody(body)
-    .setRequestTimeout(Duration.ofMillis(connTimeout))
-    .setReadTimeout(Duration.ofMillis(readTimeout))
-    .setHeader("Caller-Id", clientCallerId)
-    .setHeader("Content-Type", "application/json")
-    .execute()
-    .get(connTimeout + readTimeout, TimeUnit.MILLISECONDS)
+               readTimeout: Int = defaultReadTimeout,
+               extraHeaders: Map[String, String] = Map.empty)(clientCallerId: String): Response = {
+    val builder = client.preparePost(url)
+      .setBody(body)
+      .setRequestTimeout(Duration.ofMillis(connTimeout))
+      .setReadTimeout(Duration.ofMillis(readTimeout))
+      .setHeader("Caller-Id", clientCallerId)
+      .setHeader("Content-Type", "application/json")
+
+    extraHeaders.foreach { case (name, value) => builder.addHeader(name, value) }
+
+    builder.execute().get(connTimeout + readTimeout, TimeUnit.MILLISECONDS)
+  }
 }
