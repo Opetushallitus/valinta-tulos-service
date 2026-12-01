@@ -2,9 +2,10 @@ package fi.vm.sade.valintatulosservice.performance
 
 import fi.vm.sade.valintatulosservice.SharedJetty
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig
-import fi.vm.sade.valintatulosservice.ensikertalaisuus.EnsikertalaisuusServlet
+import fi.vm.sade.valintatulosservice.ensikertalaisuus.AuthenticatedEnsikertalaisuusServlet
 import fi.vm.sade.valintatulosservice.http.DefaultHttpClient
 import fi.vm.sade.valintatulosservice.logging.Logging
+import fi.vm.sade.valintatulosservice.security.{CasSession, Role, ServiceTicket}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.impl.ValintarekisteriDb
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{Ensikertalaisuus, HakuOid, HakukohdeOid, Kevat, YPSHakukohde}
 import org.json4s.Formats
@@ -17,7 +18,7 @@ import scala.concurrent.duration.Duration
 import scala.util.Random
 
 object EnsikertalaisuusBatchAPITester extends App with Logging {
-  implicit val formats: Formats = EnsikertalaisuusServlet.ensikertalaisuusJsonFormats
+  implicit val formats: Formats = AuthenticatedEnsikertalaisuusServlet.ensikertalaisuusJsonFormats
   implicit val appConfig: VtsAppConfig.IT = new VtsAppConfig.IT
   private val dbConfig = appConfig.settings.valintaRekisteriDbConfig
   val valintarekisteriDb = new ValintarekisteriDb(dbConfig.copy(maxConnections = Some(1), minConnections = Some(1)))
@@ -26,6 +27,8 @@ object EnsikertalaisuusBatchAPITester extends App with Logging {
   val oids = 1.to(testDataSize).map(i => s"1.2.246.562.24.$i")
 
   valintarekisteriDb.storeHakukohde(YPSHakukohde(HakukohdeOid("1.2.246.561.20.00000000001"), HakuOid("1.2.246.561.29.00000000001"), Kevat(2015)))
+  // Rajapinta vaatii rekisterinpitäjän session
+  private val session = valintarekisteriDb.store(CasSession(ServiceTicket("myFakeTicket"), "1.2.246.562.24.1", Set(Role.VALINTATULOSSERVICE_CRUD_OPH)))
   val henkilot = insertHenkilos()
   insertHenkiloviitteet(henkilot)
 
@@ -34,8 +37,8 @@ object EnsikertalaisuusBatchAPITester extends App with Logging {
   for (_ <- 1.to(5)) {
     val fetchOids = Random.shuffle(oids.zipWithIndex.filter(t => (t._2 % 10) == 0).map(t => t._1))
     var start = System.currentTimeMillis()
-    val url = s"http://localhost:${SharedJetty.port}/valinta-tulos-service/ensikertalaisuus?koulutuksenAlkamiskausi=2014K"
-    val result = DefaultHttpClient.postJson(url, Serialization.write(fetchOids))("valinta-tulos-service").getResponseBody
+    val url = s"http://localhost:${SharedJetty.port}/valinta-tulos-service/auth/ensikertalaisuus?koulutuksenAlkamiskausi=2014K"
+    val result = DefaultHttpClient.postJson(url, Serialization.write(fetchOids), extraHeaders = Map("Cookie" -> s"session=$session"))("valinta-tulos-service").getResponseBody
     println(s"request of size ${fetchOids.size} took ${System.currentTimeMillis() - start} ms")
     start = System.currentTimeMillis()
     println(s"parsing response of size ${Serialization.read[List[Ensikertalaisuus]](result).size} took ${System.currentTimeMillis() - start} ms")
