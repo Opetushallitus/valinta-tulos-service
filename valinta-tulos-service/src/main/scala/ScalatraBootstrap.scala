@@ -104,7 +104,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
     lazy val oppijanumerorekisteriService = new OppijanumerorekisteriService(appConfig)
     lazy val ataruHakemusTarjontaEnricher = new AtaruHakemusEnricher(appConfig, hakuService, oppijanumerorekisteriService)
     lazy val hakemusRepository = new HakemusRepository(hakuAppRepository, ataruHakemusRepository, ataruHakemusTarjontaEnricher)
-    lazy val valintatulosService = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, cachedOhjausparametritService, hakemusRepository, valintarekisteriDb, hakuService, valintarekisteriDb, hakukohdeRecordService, valintatulosDao, koodistoService, timeUtil)(appConfig)
+    lazy val valintatulosService = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, cachedOhjausparametritService, hakemusRepository, valintarekisteriDb, hakuService, valintarekisteriDb, hakukohdeRecordService, valintatulosDao, koodistoService, timeUtil, valintarekisteriDb)(appConfig)
     lazy val streamingValintatulosService = new StreamingValintatulosService(valintatulosService, valintarekisteriDb, hakijaDTOClient)(appConfig)
     lazy val vastaanottoService = new VastaanottoService(hakuService, hakukohdeRecordService, valintatulosService, valintarekisteriDb, cachedOhjausparametritService, sijoittelutulosService, hakemusRepository, valintarekisteriDb)
     lazy val ilmoittautumisService = new IlmoittautumisService(valintatulosService, valintarekisteriDb, valintarekisteriDb)
@@ -179,7 +179,7 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         "/cas/haku", "cas/haku")
       context.mount(new KelaServlet(audit, new KelaService(HakijaResolver(appConfig), hakuService, valintarekisteriDb), valintarekisteriDb), "/cas/kela", "cas/kela")
       context.mount(new MigriServlet(audit, new MigriService(hakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, lukuvuosimaksuService, HakijaResolver(appConfig)), valintarekisteriDb), "/cas/migri", "cas/migri")
-      context.mount(new OiliServlet(audit, new OiliService(ataruHakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, cachedOhjausparametritService, timeUtil), valintarekisteriDb), "/cas/oili", "cas/oili")
+      context.mount(new OiliServlet(audit, new OiliService(ataruHakemusRepository, hakuService, valinnantulosService, oppijanumerorekisteriService, valintarekisteriDb, cachedOhjausparametritService, timeUtil, hakukohdeRecordService, valintarekisteriDb), valintarekisteriDb), "/cas/oili", "cas/oili")
 
       val valintaesitysService = new ValintaesitysService(hakuService, authorizer, valintarekisteriDb, valintarekisteriDb, audit)
 

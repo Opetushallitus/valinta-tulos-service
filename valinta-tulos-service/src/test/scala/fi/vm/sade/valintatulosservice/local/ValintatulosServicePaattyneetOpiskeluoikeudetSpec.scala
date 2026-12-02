@@ -8,7 +8,7 @@ import fi.vm.sade.valintatulosservice.koodisto.KoodistoService
 import fi.vm.sade.valintatulosservice.ohjausparametrit.{OhjausparametritService, Vastaanottoaikataulu}
 import fi.vm.sade.valintatulosservice.sijoittelu.{SijoittelutulosService, ValintarekisteriValintatulosDao}
 import fi.vm.sade.valintatulosservice.tarjonta.{HakuService, Hakukohde, YhdenPaikanSaanto}
-import fi.vm.sade.valintatulosservice.valintarekisteri.db.{HakijaVastaanottoRepository, ValinnantulosRepository, VirkailijaVastaanottoRepository}
+import fi.vm.sade.valintatulosservice.valintarekisteri.db.{HakijaVastaanottoRepository, LukuvuosimaksuRepository, ValinnantulosRepository, VirkailijaVastaanottoRepository}
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakuOid, HakukohdeOid}
 import fi.vm.sade.valintatulosservice.valintarekisteri.hakukohde.HakukohdeRecordService
 import org.junit.runner.RunWith
@@ -62,7 +62,8 @@ class ValintatulosServicePaattyneetOpiskeluoikeudetSpec extends Specification {
       mock[HakukohdeRecordService],
       mock[ValintarekisteriValintatulosDao],
       mock[KoodistoService],
-      TimeUtil()
+      TimeUtil(),
+      mock[LukuvuosimaksuRepository]
     )
 
     val hakuOid = HakuOid("1.2.246.562.29.00000000000000000001")

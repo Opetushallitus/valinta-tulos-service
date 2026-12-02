@@ -40,7 +40,7 @@ class VirkailijanVastaanottoServlet(
     val hakuOid = HakuOid(params("hakuOid"))
     val hakukohdeOid = HakukohdeOid(params("hakukohdeOid"))
 
-    valintatulosService.hakemustenTulosByHakukohde(hakuOid, hakukohdeOid).right.map(
+    valintatulosService.hakemustenTulosByHakukohde(hakuOid, hakukohdeOid, lukuvuosimaksunEsto = false).right.map(
       h => Ok(h.map(t => {
         val hakutoive = t.findHakutoive(hakukohdeOid).map(_._1)
         HakemuksenVastaanottotila(t.hakemusOid, hakutoive.map(_.valintatapajonoOid), hakutoive.map(_.vastaanottotila))

@@ -12,7 +12,9 @@ case class HakutoiveenIlmoittautumistila(
   ilmoittautumisaika: Ilmoittautumisaika,
   ilmoittautumistapa: Option[Ilmoittautumistapa],
   ilmoittautumistila: SijoitteluajonIlmoittautumistila,
-  ilmoittauduttavissa: Boolean
+  ilmoittauduttavissa: Boolean,
+  /** Syy, miksi ilmoittautuminen on estetty, esim. maksamaton lukuvuosimaksu. */
+  ilmoittautumisenEstonSyy: Option[String] = None
 )
 
 case class Ilmoittautumisaika(alku: Option[ZonedDateTime], loppu: Option[ZonedDateTime])
