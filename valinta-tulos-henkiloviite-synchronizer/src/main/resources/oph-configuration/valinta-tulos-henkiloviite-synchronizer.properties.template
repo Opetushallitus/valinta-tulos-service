@@ -5,6 +5,7 @@ henkiloviite.duplicatehenkilos.url=https://{{host_virkailija}}/oppijanumerorekis
 henkiloviite.username={{valinta_tulos_henkiloviite_synchronizer_cas_user}}
 henkiloviite.password={{valinta_tulos_henkiloviite_synchronizer_cas_password}}
 henkiloviite.cas.host=https://{{host_virkailija}}/cas
+henkiloviite.login.service=https://{{host_virkailija}}/valinta-tulos-henkiloviite-synchronizer/auth/login
 henkiloviite.valintarekisteri.db.url=jdbc:postgresql://{{host_postgresql_valintarekisteri}}/valintarekisteri
 henkiloviite.valintarekisteri.db.user={{postgres_app_user}}
 henkiloviite.valintarekisteri.db.password={{host_postgresql_valintarekisteri_app_password}}

@@ -10,12 +10,15 @@ import scala.util.Try
 case class DbConfiguration(user: Option[String], password: Option[String], url: String)
 case class AuthenticationConfiguration(url: URI, cas: CasConfiguration)
 case class CasConfiguration(user: String, password: String, host: String, service: String)
+// Tämän palvelun oma CAS-kirjautuminen: service on kirjautumisrajapinnan julkinen osoite
+case class LoginConfiguration(casUrl: String, service: String)
 case class SchedulerConfiguration(startHour: Option[Long], intervalHours: Option[Long])
 case class Configuration(port: Int,
                          idleTimeoutSeconds: Long,
                          accessLogConfigPath: String,
                          db: DbConfiguration,
                          authentication: AuthenticationConfiguration,
+                         login: LoginConfiguration,
                          scheduler: SchedulerConfiguration)
 
 object Configuration {
@@ -36,6 +39,7 @@ object Configuration {
       getString(properties, "logback.access"),
       readDb(properties),
       readAuthentication(properties),
+      readLogin(properties),
       readScheduler(properties)
     )
   }
@@ -52,6 +56,13 @@ object Configuration {
     AuthenticationConfiguration(
       getUri(properties, "henkiloviite.duplicatehenkilos.url"),
       readCas(properties)
+    )
+  }
+
+  def readLogin(properties: Properties): LoginConfiguration = {
+    LoginConfiguration(
+      getString(properties, "henkiloviite.cas.host"),
+      getString(properties, "henkiloviite.login.service")
     )
   }
 

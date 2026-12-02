@@ -21,7 +21,7 @@ case class Duplicates(tyyppi: String)
 class HenkiloviiteClient(configuration: AuthenticationConfiguration) {
   val logger = LoggerFactory.getLogger(classOf[HenkiloviiteClient])
   private val resourceUrl: URI = configuration.url
-  private val callerId = "1.2.246.562.10.00000000001.valinta-tulos-henkiloviite-synchronizer"
+  private val callerId = HenkiloviiteClient.callerId
   private val client = createCasClient()  // order dep; needs to be last
 
   def fetchHenkiloviitteet(): Try[List[Henkiloviite]] = {
@@ -60,4 +60,8 @@ class HenkiloviiteClient(configuration: AuthenticationConfiguration) {
     CasClientBuilder.build(config)
   }
 
+}
+
+object HenkiloviiteClient {
+  val callerId = "1.2.246.562.10.00000000001.valinta-tulos-henkiloviite-synchronizer"
 }
