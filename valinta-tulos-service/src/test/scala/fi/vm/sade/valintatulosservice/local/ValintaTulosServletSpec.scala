@@ -402,7 +402,7 @@ class ValintaTulosServletSpec extends ServletSpecification with Valintarekisteri
 
           get("cas/haku/1.2.246.562.5.2013080813081926341928/hakemus/1.2.246.562.11.00000441369", ticketHeader) {
             val tulos: Hakemuksentulos = Serialization.read[Hakemuksentulos](body)
-            val expectedIlmoittautumisaika = Ilmoittautumisaika(None, Some(ZonedDateTime.of(2030, 1, 10, 23, 59, 59, 999000000, TimeUtil.timezoneFi)))
+            val expectedIlmoittautumisaika = Ilmoittautumisaika(None, Some(ZonedDateTime.of(2030, 1, 10, 23, 59, 59, 0, TimeUtil.timezoneFi)))
             tulos.hakutoiveet.head.ilmoittautumistila must_== HakutoiveenIlmoittautumistila(expectedIlmoittautumisaika, None, LasnaKokoLukuvuosi, ilmoittauduttavissa = false)
             tulos.hakutoiveet.head.ilmoittautumisenAikaleima.get.getTime() must be ~ (System.currentTimeMillis() +/- 2000)
           }
@@ -487,7 +487,7 @@ class ValintaTulosServletSpec extends ServletSpecification with Valintarekisteri
 
           get("haku/1.2.246.562.5.2013080813081926341928/hakemus/1.2.246.562.11.00000441369") {
             val tulos: Hakemuksentulos = Serialization.read[Hakemuksentulos](body)
-            tulos.hakutoiveet.head.ilmoittautumistila must_== HakutoiveenIlmoittautumistila(Ilmoittautumisaika(None, Some(ZonedDateTime.of(2030, 1, 10, 23, 59, 59, 999000000, ZoneId.of("Europe/Helsinki")))), None, LasnaKokoLukuvuosi, false)
+            tulos.hakutoiveet.head.ilmoittautumistila must_== HakutoiveenIlmoittautumistila(Ilmoittautumisaika(None, Some(ZonedDateTime.of(2030, 1, 10, 23, 59, 59, 0, ZoneId.of("Europe/Helsinki")))), None, LasnaKokoLukuvuosi, false)
           }
         }
       }
