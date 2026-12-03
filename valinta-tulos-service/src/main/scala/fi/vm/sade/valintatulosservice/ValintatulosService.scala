@@ -123,7 +123,9 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
       }
       ohjausparametrit = sijoittelutulosService.findOhjausparametritFromOhjausparametritService(h.hakuOid)
       tulos = valinnantulosRepository.runBlocking(sijoittelutulosService.tulosHakijana(haku.oid, h.oid, h.henkiloOid, ohjausparametrit))
-      hakukohdeRecords <- if (tulos.hakutoiveet.isEmpty) Some(Seq.empty[HakukohdeRecord]) else hakukohdeRecordService.getHakukohdeRecords(h.toiveet.map(_.oid)).right.toOption
+      tuloksenHakukohdeOidit = tulos.hakutoiveet.map(_.hakukohdeOid).toSet
+      hakukohdeOidit = h.toiveet.map(_.oid).filter(tuloksenHakukohdeOidit.contains)
+      hakukohdeRecords <- hakukohdeRecordService.getHakukohdeRecords(hakukohdeOidit).right.toOption
       vastaanototKausilla <- Some({
         val vastaanototByKausi = hakukohdeRecords
           .collect({ case YPSHakukohde(_, _, koulutuksenAlkamiskausi) => koulutuksenAlkamiskausi })

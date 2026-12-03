@@ -12,28 +12,41 @@ import fi.vm.sade.valintatulosservice.sijoittelu._
 import fi.vm.sade.valintatulosservice.tarjonta.{HakuFixtures, HakuService}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.impl.ValintarekisteriDb
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain.Vastaanottotila.Vastaanottotila
-import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakuOid, Vastaanottotila}
+import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakuOid, HakukohdeOid, Vastaanottotila}
 import fi.vm.sade.valintatulosservice.valintarekisteri.hakukohde.HakukohdeRecordService
 import fi.vm.sade.valintatulosservice.{ITSpecification, TimeWarp, ValintatulosService}
 import org.junit.runner.RunWith
+import org.specs2.mock.Mockito
 import org.specs2.runner.JUnitRunner
 
 @RunWith(classOf[JUnitRunner])
-class ValintatulosServiceLisahakuSpec extends ITSpecification with TimeWarp {
+class ValintatulosServiceLisahakuSpec extends ITSpecification with TimeWarp with Mockito {
 
   "ValintaTulosService" should {
 
     "yhteishaun lisähaku korkeakouluihin" in {
       val hakuFixture = HakuFixtures.korkeakouluLisahaku1
       val hakemusFixtures = List("00000878230")
-      "ilman sijoittelutuloksia hakutoiveet ovat kesken eikä hakukohdetietoja haeta" in {
+      "hakutoiveet ovat kesken, kun sijoittelutulokset ja alkamiskausi puuttuvat" in {
         useFixture("ei-tuloksia.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
-        val ensimmainenHakutoive = getHakutoive("1.2.246.562.14.2013120515524070995659")
-        val toinenHakutoive = getHakutoive("1.2.246.562.14.2014022408541751568934")
-        checkHakutoiveState(ensimmainenHakutoive, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
-        checkHakutoiveState(toinenHakutoive, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
-        valintarekisteriDb.findHakukohde(ensimmainenHakutoive.hakukohdeOid) must beNone
-        valintarekisteriDb.findHakukohde(toinenHakutoive.hakukohdeOid) must beNone
+        val hakukohdeOidit = List(
+          HakukohdeOid("1.2.246.562.14.2013120515524070995659"),
+          HakukohdeOid("1.2.246.562.14.2014022408541751568934"))
+        val hakuServiceIlmanAlkamiskautta = mock[HakuService]
+        hakuServiceIlmanAlkamiskautta.getHaku(hakuOid) returns hakuService.getHaku(hakuOid).map(_.copy(koulutuksenAlkamiskausi = None))
+        hakukohdeOidit.foreach { oid =>
+          hakuServiceIlmanAlkamiskautta.getHakukohde(oid) returns hakuService.getHakukohde(oid).map(
+            _.copy(hakuOid = hakuOid, koulutuksenAlkamiskausiUri = None, koulutuksenAlkamisvuosi = None))
+        }
+        val recordService = new HakukohdeRecordService(hakuServiceIlmanAlkamiskautta, valintarekisteriDb, true)
+        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, hakemusRepository, valintarekisteriDb,
+          ohjausparametritService, hakuServiceIlmanAlkamiskautta, valintarekisteriDb, recordService, valintatulosDao, koodistoService)
+        val hakutoiveet = service.hakemuksentulos(hakemusOid).get.hakutoiveet
+        hakutoiveet.map(_.hakukohdeOid) must_== hakukohdeOidit
+        hakutoiveet.foreach { hakutoive =>
+          checkHakutoiveState(hakutoive, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+        }
+        hakukohdeOidit.flatMap(valintarekisteriDb.findHakukohde) must beEmpty
       }
       "molemmat vastaanotettavissa" in {
         useFixture("lisahaku-vastaanotettavissa.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
@@ -51,6 +64,22 @@ class ValintatulosServiceLisahakuSpec extends ITSpecification with TimeWarp {
         useFixture("lisahaku-vastaanotettavissa-2-ensimmainen.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
         checkHakutoiveState(getHakutoive("1.2.246.562.14.2013120515524070995659"), Valintatila.hyväksytty, Vastaanottotila.kesken, Vastaanotettavuustila.vastaanotettavissa_sitovasti, true)
         checkHakutoiveState(getHakutoive("1.2.246.562.14.2014022408541751568934"), Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+      }
+      "ensimmäinen vastaanotettavissa, vaikka tuloksettoman hakukohteen tietojen haku epäonnistuisi" in {
+        useFixture("lisahaku-vastaanotettavissa-2-ensimmainen.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
+        val ensimmainenHakukohdeOid = HakukohdeOid("1.2.246.562.14.2013120515524070995659")
+        val toinenHakukohdeOid = HakukohdeOid("1.2.246.562.14.2014022408541751568934")
+        val hakukohteidenHakuService = mock[HakuService]
+        hakukohteidenHakuService.getHakukohde(toinenHakukohdeOid) returns Left(new RuntimeException("Hakukohteen tietoja ei saatu"))
+        valintarekisteriDb.findHakukohde(toinenHakukohdeOid) must beNone
+
+        val testinHakukohdeRecordService = new HakukohdeRecordService(hakukohteidenHakuService, valintarekisteriDb, true)
+        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, hakemusRepository, valintarekisteriDb,
+          ohjausparametritService, hakuService, valintarekisteriDb, testinHakukohdeRecordService, valintatulosDao, koodistoService)
+        val hakutoiveet = service.hakemuksentulos(hakemusOid).get.hakutoiveet
+        checkHakutoiveState(hakutoiveet.find(_.hakukohdeOid == ensimmainenHakukohdeOid).get, Valintatila.hyväksytty, Vastaanottotila.kesken, Vastaanotettavuustila.vastaanotettavissa_sitovasti, true)
+        checkHakutoiveState(hakutoiveet.find(_.hakukohdeOid == toinenHakukohdeOid).get, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
+        there was no(hakukohteidenHakuService).getHakukohde(toinenHakukohdeOid)
       }
       "toinen vastaanotettavissa, ensimmäinen ei hyväksytty" in {
         useFixture("lisahaku-vastaanotettavissa-2-toinen.json", hakuFixture = hakuFixture, hakemusFixtures = hakemusFixtures)
