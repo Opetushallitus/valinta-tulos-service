@@ -5,7 +5,7 @@
     <groupId>fi.vm.sade</groupId>
     <artifactId>valinta-tulos-service-parent</artifactId>
     <packaging>pom</packaging>
-    <version>8.6.1-SNAPSHOT</version>
+    <version>8.6.2-SNAPSHOT</version>
     <name>valinta-tulos-service-parent</name>
 
     <modules>
@@ -35,7 +35,6 @@
         <!-- henkiloviite-synchronizerin upotettu palvelin. Jetty 9.4/10/11 ovat EOL eikä niihin ole julkaistu
              korjauksia CVE-2026-2332:een ja CVE-2026-10050:een, joten käytössä on Jetty 12. -->
         <jetty12.version>12.1.12</jetty12.version>
-        <joda-time.version>2.5</joda-time.version>
         <json4s.version>4.0.7</json4s.version>
         <junit.version>4.12</junit.version>
         <logback-access.version>1.2.13</logback-access.version>
@@ -265,16 +264,6 @@
                 <artifactId>hamcrest-core</artifactId>
                 <version>${hamcrest.version}</version>
                 <scope>test</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.joda</groupId>
-                <artifactId>joda-convert</artifactId>
-                <version>1.8.1</version>
-            </dependency>
-            <dependency>
-                <groupId>joda-time</groupId>
-                <artifactId>joda-time</artifactId>
-                <version>${joda-time.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.mongodb</groupId>
@@ -606,6 +595,9 @@
                 <version>${logback-access.version}</version>
             </dependency>
 
+            <!-- Transitiiviset riippuvuudet -->
+
+            <!-- Versioristiriidat -->
             <!-- fi.vm.sade:valinta-tulos-valintarekisteri-db:8.6.0-SNAPSHOT vs fi.vm.sade.valintaperusteet:valintaperusteet-api:8.2-SNAPSHOT -->
             <dependency>
                 <groupId>org.yaml</groupId>
@@ -623,6 +615,18 @@
                 <groupId>jakarta.validation</groupId>
                 <artifactId>jakarta.validation-api</artifactId>
                 <version>3.1.1</version>
+            </dependency>
+            <dependency>
+                <!-- org.json4s:json4s-ext_2.11:3.5.3 vs org.mongodb:casbah-commons_2.11:3.1.0 vs org.mock-server:mockserver-netty:3.10.4 -->
+                <groupId>joda-time</groupId>
+                <artifactId>joda-time</artifactId>
+                <version>2.9.5</version>
+            </dependency>
+            <dependency>
+                <!-- org.json4s:json4s-ext_2.11:3.5.3 vs org.mongodb:casbah-commons_2.11:3.1.0 -->
+                <groupId>org.joda</groupId>
+                <artifactId>joda-convert</artifactId>
+                <version>1.8.1</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

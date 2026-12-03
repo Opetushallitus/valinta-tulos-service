@@ -36,7 +36,8 @@ class ValinnantulosService(val valinnantulosRepository: ValinnantulosRepository
                            yhdenPaikanSaannos: YhdenPaikanSaannos,
                            val appConfig: VtsAppConfig,
                            val audit: Audit,
-                           val hakemusRepository: HakemusRepository) extends Logging {
+                           val hakemusRepository: HakemusRepository,
+                           val timeUtil: TimeUtil) extends Logging {
   def getMuutoshistoriaForHakemus(hakemusOid: HakemusOid, valintatapajonoOid: ValintatapajonoOid, auditInfo: AuditInfo): List[Muutos] = {
     val r = valinnantulosRepository.getMuutoshistoriaForHakemus(hakemusOid, valintatapajonoOid)
     audit.log(auditInfo.user, ValinnantuloksenLuku,
@@ -221,7 +222,8 @@ class ValinnantulosService(val valinnantulosRepository: ValinnantulosRepository
           hakukohdeRecordService,
           ifUnmodifiedSince,
           audit,
-          hakemusRepository
+          hakemusRepository,
+          timeUtil
         )
       } else {
         new SijoittelunValinnantulosStrategy(
@@ -234,7 +236,8 @@ class ValinnantulosService(val valinnantulosRepository: ValinnantulosRepository
           appConfig,
           valinnantulosRepository,
           ifUnmodifiedSince.getOrElse(throw new IllegalArgumentException(appConfig.settings.headerIfUnmodifiedSince + " on pakollinen otsake valinnantulosten tallennukselle")),
-          audit
+          audit,
+          timeUtil
         )
       }
       validateAndSaveValinnantuloksetInTransaction(valintatapajonoOid, hakukohde, strategy, valinnantulokset)

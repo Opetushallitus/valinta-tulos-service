@@ -14,7 +14,6 @@ import fi.vm.sade.valintatulosservice.security.{CasSession, Role, ServiceTicket}
 import fi.vm.sade.valintatulosservice.tarjonta.{Haku, HakuService, HakukohdeOili, YhdenPaikanSaanto}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.{SessionRepository, ValinnantulosRepository}
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
-import org.joda.time.DateTime
 import org.junit.runner.RunWith
 import org.scalatra.swagger.Swagger
 import org.scalatra.test.{EmbeddedJettyContainer, HttpComponentsClient}
@@ -24,7 +23,7 @@ import org.specs2.mutable.Specification
 import org.specs2.runner.JUnitRunner
 import org.specs2.specification.{BeforeAfterAll, ForEach}
 
-import java.time.OffsetDateTime
+import java.time.{OffsetDateTime, ZonedDateTime}
 import java.util.UUID
 
 @RunWith(classOf[JUnitRunner])
@@ -46,7 +45,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
     val oppijanumerorekisteriService = mock[OppijanumerorekisteriService]
     val ohjausparametritService = mock[OhjausparametritService]
     val oiliService = new OiliService(ataruHakemusRepository, hakuService, valinnantulosService,
-      oppijanumerorekisteriService, valinnantulosRepository, ohjausparametritService)
+      oppijanumerorekisteriService, valinnantulosRepository, ohjausparametritService, TimeUtil())
     val audit = mock[Audit]
 
     val servlet = new OiliServlet(audit, oiliService, sessionRepository)(mock[Swagger])
@@ -259,10 +258,10 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
   }
 
   private val aktiivinenOhjausparametrit: Ohjausparametrit =
-    Ohjausparametrit.empty.copy(hakukierrosPaattyy = Some(DateTime.now.plusYears(1)))
+    Ohjausparametrit.empty.copy(hakukierrosPaattyy = Some(ZonedDateTime.now.plusYears(1)))
 
   private val paattynytOhjausparametrit: Ohjausparametrit =
-    Ohjausparametrit.empty.copy(hakukierrosPaattyy = Some(DateTime.now.minusDays(1)))
+    Ohjausparametrit.empty.copy(hakukierrosPaattyy = Some(ZonedDateTime.now.minusDays(1)))
 
   private def ataruHakemusFixture(hakemusOid: HakemusOid, hakuOid: HakuOid, hakukohdeOid: HakukohdeOid,
                                   asiointikieli: String, jattoAjanhetki: Option[OffsetDateTime]): AtaruHakemus =
