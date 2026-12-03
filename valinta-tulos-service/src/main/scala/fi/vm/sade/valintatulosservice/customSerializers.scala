@@ -3,7 +3,7 @@ package fi.vm.sade.valintatulosservice
 import java.net.URL
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.time.{Instant, OffsetDateTime, ZoneId, ZonedDateTime}
+import java.time.{Instant, OffsetDateTime, ZoneId, ZoneOffset, ZonedDateTime}
 
 import fi.vm.sade.sijoittelu.domain.{HakemuksenTila, ValintatuloksenTila}
 import fi.vm.sade.sijoittelu.tulos.dto.IlmoittautumisTila
@@ -71,6 +71,40 @@ class ZonedDateTimeSerializer extends CustomSerializer[ZonedDateTime]((_: Format
     case d: ZonedDateTime => JString(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(d.withZoneSameInstant(TimeUtil.timezoneFi)))
   })
 })
+
+/**
+ * Serialisoi luokan T annetut ZonedDateTime-kentät samassa muodossa kuin joda-timen DateTime ennen
+ * java.time-siirtymää (json4s-extin JodaTimeSerializers + JsonFormatsin UTC-dateFormat), esim.
+ * "2030-01-10T10:00:00Z": UTC-aika sekunnin tarkkuudella. Näin rajapintojen vastausmuoto ei muutu.
+ *
+ * Muut kentät serialisoidaan tavalliseen tapaan. Lukeminen hoituu ZonedDateTimeSerializerilla, joka
+ * hyväksyy myös tämän muodon.
+ */
+class LegacyDateTimeFieldsSerializer[T: ClassTag](fields: String*) extends Serializer[T] {
+  private val Class = implicitly[ClassTag[T]].runtimeClass
+
+  override def deserialize(implicit format: Formats): PartialFunction[(TypeInfo, JValue), T] = PartialFunction.empty
+
+  override def serialize(implicit format: Formats): PartialFunction[Any, JValue] = {
+    case x if Class.isInstance(x) =>
+      org.json4s.Extraction.decompose(x)(format - this) match {
+        case JObject(jsonFields) => JObject(jsonFields.map {
+          case (name, JString(value)) if fields.contains(name) => (name, JString(LegacyDateTimeFieldsSerializer.toLegacyFormat(value)))
+          case field => field
+        })
+        case other => other
+      }
+  }
+}
+
+object LegacyDateTimeFieldsSerializer {
+  private val legacyFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC)
+
+  def format(dateTime: ZonedDateTime): String = legacyFormat.format(dateTime)
+
+  private def toLegacyFormat(isoValue: String): String =
+    format(ZonedDateTime.from(DateTimeFormatter.ISO_OFFSET_DATE_TIME.parse(isoValue)))
+}
 
 class InstantSerializer extends CustomSerializer[Instant]((_: Formats) => {
   ({
