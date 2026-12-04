@@ -554,7 +554,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
         hakemus.henkilotiedot.hasHetu
       )(hakemus)
       lukuvuosimaksunEsto.fold(tulos)(tiedot =>
-        estäIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus, Set(henkiloOid, hakemus.henkiloOid), tulos, haku, tiedot))
+        estaIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus, Set(henkiloOid, hakemus.henkiloOid), tulos, haku, tiedot))
     })
   }
 
@@ -568,7 +568,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
    * ilmoittauduttavissa. Maksu tarkistetaan kaikilla hakijan tunnetuilla henkilö-oideilla
    * (sijoittelun ja hakemuksen oid), koska ne voivat yhdistettyjen henkilöiden kohdalla poiketa.
    */
-  private def estäIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus: Hakemus,
+  private def estaIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus: Hakemus,
                                                                     henkiloOids: Set[String],
                                                                     tulos: Hakemuksentulos,
                                                                     haku: Haku,
