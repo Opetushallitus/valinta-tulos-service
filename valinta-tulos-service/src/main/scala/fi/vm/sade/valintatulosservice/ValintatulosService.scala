@@ -14,7 +14,8 @@ import fi.vm.sade.valintatulosservice.logging.Logging
 import fi.vm.sade.valintatulosservice.ohjausparametrit.{Ohjausparametrit, OhjausparametritService}
 import fi.vm.sade.valintatulosservice.sijoittelu.{SijoittelutulosService, ValintarekisteriValintatulosDao}
 import fi.vm.sade.valintatulosservice.tarjonta.{Haku, HakuService}
-import fi.vm.sade.valintatulosservice.valintarekisteri.db.{HakijaVastaanottoRepository, ValinnantulosRepository, VastaanottoRecord, VirkailijaVastaanottoRepository}
+import fi.vm.sade.valintatulosservice.lukuvuosimaksut.LukuvuosimaksunIlmoittautumisenEsto
+import fi.vm.sade.valintatulosservice.valintarekisteri.db.{HakijaVastaanottoRepository, LukuvuosimaksuRepository, ValinnantulosRepository, VastaanottoRecord, VirkailijaVastaanottoRepository}
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain.Vastaanottotila.vastaanottanut
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
 import fi.vm.sade.valintatulosservice.valintarekisteri.hakukohde.HakukohdeRecordService
@@ -26,6 +27,7 @@ import java.time.Instant
 import java.util.Date
 import scala.collection.JavaConverters._
 import scala.compat.java8.OptionConverters._
+import scala.util.Try
 
 class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
                           sijoittelutulosService: SijoittelutulosService,
@@ -37,7 +39,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
                           hakukohdeRecordService: HakukohdeRecordService,
                           valintatulosDao: ValintarekisteriValintatulosDao,
                           koodistoService: KoodistoService,
-                          timeUtil: TimeUtil)(implicit appConfig: VtsAppConfig) extends Logging {
+                          timeUtil: TimeUtil,
+                          lukuvuosimaksuRepository: LukuvuosimaksuRepository)(implicit appConfig: VtsAppConfig) extends Logging {
 
   def haunKoulutuksenAlkamiskaudenVastaanototYhdenPaikanSaadoksenPiirissa(hakuOid: HakuOid) : Set[VastaanottoRecord] = {
     (for {
@@ -54,7 +57,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
   }
 
   def hakemuksentulos(hakemusOid: HakemusOid): Option[Hakemuksentulos] =
-    hakemusRepository.findHakemus(hakemusOid).right.toOption.flatMap(hakemuksentulos)
+    hakemusRepository.findHakemus(hakemusOid).right.toOption.flatMap(h => hakemuksentulos(h))
 
   def hakemuksentulos(hakemusOids: Set[HakemusOid]): List[Hakemuksentulos] =
     hakemusRepository.findHakemuksetByOids(hakemusOids).flatMap(h =>
@@ -100,12 +103,18 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
             tulokset.flatMap(tulosToHakemus).toIterator,
           _ => tulokset,
           vastaanottoKaudella = _ => None,
-          ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat
+          ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat,
+          // Valpas ei käytä ilmoittautumisen tietoja, joten lukuvuosimaksun estoa ei tarvitse päätellä.
+          lukuvuosimaksunEsto = None
         ).toList
       })
   }
 
-  def hakemuksentulos(h: Hakemus): Option[Hakemuksentulos] = {
+  /**
+   * @param lukuvuosimaksunEsto päätelläänkö hakijalle lukuvuosimaksun ilmoittautumisen esto. Sähköpostien
+   *                            lähetys ei käytä ilmoittautumisen tietoja ja antaa false.
+   */
+  def hakemuksentulos(h: Hakemus, lukuvuosimaksunEsto: Boolean = true): Option[Hakemuksentulos] = {
     for {
       haku <- hakuService.getHaku(h.hakuOid).right.toOption
       ilmoittautumisenAikaleimat = timed(s"Ilmoittautumisten aikaleimojen haku hakijalle ${h.henkiloOid}", 1000) {
@@ -129,7 +138,9 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
         () => List(h).iterator,
         _ => Seq(tulos),
         vastaanottoKaudella = vastaanototKausilla.get,
-        ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat
+        ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat,
+        lukuvuosimaksunEsto = Option.when(lukuvuosimaksunEsto)(
+          LukuvuosimaksunIlmoittautumisenEsto.Tiedot(kkTutkintoonJohtavat(hakukohdeRecords), lukuvuosimaksujenTilatHakijoittain))
       ).toSeq.headOption
     } yield hakemus
   }
@@ -165,7 +176,9 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
           () => hakemukset.toIterator,
           _ => tulokset,
           vastaanottoKaudella = vastaanototKausilla.get,
-          ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat
+          ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat,
+          // Tuloksesta käytetään vain vastaanottotilaa, joten lukuvuosimaksun estoa ei tarvitse päätellä.
+          lukuvuosimaksunEsto = None
         )
         hakemustenTulokset.flatMap { hakemuksenTulos =>
           hakemuksenTulos.hakutoiveet.find(_.valintatapajonoOid == valintatapajonoOid).map { hakutoiveenTulos =>
@@ -189,7 +202,15 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
     }
   }
 
-  def hakemustenTulosByHaku(hakuOid: HakuOid, haunVastaanotot: Option[Map[String,Set[VastaanottoRecord]]], checkJulkaisuAikaParametri: Boolean = true): Option[Iterator[Hakemuksentulos]] = {
+  /**
+   * @param lukuvuosimaksunEsto päätelläänkö hakijalle lukuvuosimaksun ilmoittautumisen esto. Sisäiset ja
+   *                            virkailijan reitit, jotka käyttävät tuloksesta vain vastaanottotietoja,
+   *                            antavat false, jottei lukuvuosimaksuja haeta turhaan.
+   */
+  def hakemustenTulosByHaku(hakuOid: HakuOid,
+                            haunVastaanotot: Option[Map[String,Set[VastaanottoRecord]]],
+                            checkJulkaisuAikaParametri: Boolean = true,
+                            lukuvuosimaksunEsto: Boolean = true): Option[Iterator[Hakemuksentulos]] = {
     timed("Fetch hakemusten tulos for haku: " + hakuOid, 1000) (
       for {
         haku <- hakuService.getHaku(hakuOid).right.toOption
@@ -222,7 +243,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
           }),
           checkJulkaisuAikaParametri,
           vastaanottoKaudella = vastaanototKausilla.get,
-          ilmoittautumisenAikaleimat
+          ilmoittautumisenAikaleimat,
+          Option.when(lukuvuosimaksunEsto)(lukuvuosimaksunEstonTiedotHakukohteille(hakukohteet))
         )
       }
     )
@@ -232,7 +254,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
                                  hakukohdeOid: HakukohdeOid,
                                  hakukohteenVastaanotot: Option[Map[String,Set[VastaanottoRecord]]] = None,
                                  checkJulkaisuAikaParametri: Boolean = true,
-                                 vainHakukohteenTiedot: Boolean = false): Either[Throwable, Iterator[Hakemuksentulos]] = {
+                                 vainHakukohteenTiedot: Boolean = false,
+                                 lukuvuosimaksunEsto: Boolean = true): Either[Throwable, Iterator[Hakemuksentulos]] = {
     val hakemukset: Seq[Hakemus] = hakemusRepository.findHakemuksetByHakukohde(hakuOid, hakukohdeOid).toVector //hakemus-mongo
     val uniqueHakukohdeOids: Seq[HakukohdeOid] = hakemukset.flatMap(_.toiveet.map(_.oid)).distinct
     timed("Fetch hakemusten tulos for haku: "+ hakuOid + " and hakukohde: " + hakukohdeOid, 1000) (
@@ -261,7 +284,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
           }),
           checkJulkaisuAikaParametri,
           vastaanottoKaudella = vastaanototKausilla.get,
-          ilmoittautumisenAikaleimat
+          ilmoittautumisenAikaleimat,
+          Option.when(lukuvuosimaksunEsto)(lukuvuosimaksunEstonTiedotHakukohteille(hakukohteet))
         )
       }
     )
@@ -269,7 +293,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
 
   def findValintaTuloksetForVirkailija(hakuOid: HakuOid): List[Valintatulos] = {
     val haunVastaanotot = virkailijaVastaanottoRepository.findHaunVastaanotot(hakuOid).groupBy(_.henkiloOid)
-    val hakemustenTulokset = hakemustenTulosByHaku(hakuOid, Some(haunVastaanotot)).getOrElse(throw new IllegalArgumentException(s"Unknown hakuOid $hakuOid"))
+    val hakemustenTulokset = hakemustenTulosByHaku(hakuOid, Some(haunVastaanotot), lukuvuosimaksunEsto = false).getOrElse(throw new IllegalArgumentException(s"Unknown hakuOid $hakuOid"))
     val valintatulokset = valintatulosDao.loadValintatulokset(hakuOid)
 
     setValintatuloksetTilat(valintatulokset, mapHakemustenTuloksetByHakemusOid(hakemustenTulokset), haunVastaanotot)
@@ -278,7 +302,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
 
   def findValintaTuloksetForVirkailija(hakuOid: HakuOid, hakukohdeOid: HakukohdeOid): List[Valintatulos] = {
     val haunVastaanotot: Map[String, Set[VastaanottoRecord]] = virkailijaVastaanottoRepository.findHaunVastaanotot(hakuOid).groupBy(_.henkiloOid)
-    val hakemustenTulokset: Iterator[Hakemuksentulos] = hakemustenTulosByHakukohde(hakuOid, hakukohdeOid, Some(haunVastaanotot)) match {
+    val hakemustenTulokset: Iterator[Hakemuksentulos] = hakemustenTulosByHakukohde(hakuOid, hakukohdeOid, Some(haunVastaanotot), lukuvuosimaksunEsto = false) match {
       case Right(x) => x
       case Left(e) => throw e
     }
@@ -389,8 +413,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
       virkailijaVastaanottoRepository.findHaunVastaanotot(hakuOid).groupBy(_.henkiloOid)
     }
     val hakemustenTulokset = hakukohdeOid match {
-      case Some(oid :: Nil) => hakemustenTulosByHakukohde(hakuOid, oid, Some(haunVastaanototByHakijaOid)).right.get
-      case _ => hakemustenTulosByHaku(hakuOid, Some(haunVastaanototByHakijaOid)).getOrElse(Iterator.empty)
+      case Some(oid :: Nil) => hakemustenTulosByHakukohde(hakuOid, oid, Some(haunVastaanototByHakijaOid), lukuvuosimaksunEsto = false).right.get
+      case _ => hakemustenTulosByHaku(hakuOid, Some(haunVastaanototByHakijaOid), lukuvuosimaksunEsto = false).getOrElse(Iterator.empty)
     }
     val hakemustenTuloksetByHakemusOid: Map[HakemusOid, Hakemuksentulos] =
       timed("Realizing hakemukset mongo calls from hakemuksenTulokset") {
@@ -505,7 +529,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
                     personOidFromHakemusResolver: Option[PersonOidFromHakemusResolver] = None,
                     checkJulkaisuAikaParametri: Boolean = true,
                     vastaanottoKaudella: HakukohdeOid => Option[(Kausi, Set[String])],
-                    ilmoittautumisenAikaleimat: Map[String, Iterable[(HakukohdeOid, Instant)]]): Iterator[Hakemuksentulos] = {
+                    ilmoittautumisenAikaleimat: Map[String, Iterable[(HakukohdeOid, Instant)]],
+                    lukuvuosimaksunEsto: Option[LukuvuosimaksunIlmoittautumisenEsto.Tiedot]): Iterator[Hakemuksentulos] = {
     val ohjausparametrit = ohjausparametritService.ohjausparametrit(haku.oid) match {
       case Right(o) => o
       case Left(e) => throw e
@@ -524,7 +549,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
       val henkiloOid = sijoitteluTulos.hakijaOid.getOrElse(hakemus.henkiloOid)
       val hakemuksenVastaanototKaudella: HakukohdeOid => Option[(Kausi, Boolean)] = hakukohdeOid =>
         vastaanottoKaudella(hakukohdeOid).map(a => (a._1, a._2.contains(henkiloOid)))
-      julkaistavaTulos(
+      val tulos = julkaistavaTulos(
         sijoitteluTulos,
         haku,
         ohjausparametrit,
@@ -533,8 +558,71 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
         ilmoittautumisenAikaleimat.getOrElse(henkiloOid, Iterable.empty),
         hakemus.henkilotiedot.hasHetu
       )(hakemus)
+      lukuvuosimaksunEsto.fold(tulos)(tiedot =>
+        estaIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus, Set(henkiloOid, hakemus.henkiloOid), tulos, haku, tiedot))
     })
   }
+
+  /**
+   * Estää ilmoittautumisen hakukohteisiin, joissa hakija on lukuvuosimaksuvelvollinen eikä
+   * lukuvuosimaksua ole maksettu (ks. [[LukuvuosimaksunIlmoittautumisenEsto]]).
+   *
+   * Esto tehdään vain hakijalle näytettävään tulokseen eikä [[julkaistavaTulos]]-funktiossa,
+   * koska vastaanoton tallennus käyttää sitä tietokantatransaktion sisällä eikä tarvitse
+   * ilmoittautumisen estoa. Maksun tilat haetaan vain hakutoiveille, jotka olisivat muuten
+   * ilmoittauduttavissa. Maksu tarkistetaan kaikilla hakijan tunnetuilla henkilö-oideilla
+   * (sijoittelun ja hakemuksen oid), koska ne voivat yhdistettyjen henkilöiden kohdalla poiketa.
+   */
+  private def estaIlmoittautuminenMaksamattomanLukuvuosimaksunVuoksi(hakemus: Hakemus,
+                                                                    henkiloOids: Set[String],
+                                                                    tulos: Hakemuksentulos,
+                                                                    haku: Haku,
+                                                                    tiedot: LukuvuosimaksunIlmoittautumisenEsto.Tiedot): Hakemuksentulos =
+    tulos.copy(hakutoiveet = tulos.hakutoiveet.map {
+      case hakutoive if hakutoive.ilmoittautumistila.ilmoittauduttavissa && LukuvuosimaksunIlmoittautumisenEsto.estaa(
+        maksuvelvollisuus = hakemus.maksuvelvollisuudet.get(hakutoive.hakukohdeOid.toString),
+        korkeakouluhaku = haku.korkeakoulu,
+        kkTutkintoonJohtava = tiedot.kkTutkintoonJohtavatHakukohteet.contains(hakutoive.hakukohdeOid),
+        maksuntilat = tiedot.maksuntilat(henkiloOids, hakutoive.hakukohdeOid)
+      ) =>
+        hakutoive.copy(ilmoittautumistila = hakutoive.ilmoittautumistila.copy(
+          ilmoittauduttavissa = false,
+          ilmoittautumisenEstonSyy = Some(LukuvuosimaksunIlmoittautumisenEsto.Syy)
+        ))
+      case hakutoive =>
+        hakutoive
+    })
+
+  /** Hakee hakijan lukuvuosimaksun tilat hakukohteessa hakija kerrallaan. Sopii yksittäisen hakemuksen tulokseen. */
+  private[valintatulosservice] val lukuvuosimaksujenTilatHakijoittain: LukuvuosimaksunIlmoittautumisenEsto.Maksuntilat = (henkiloOids, hakukohdeOid) =>
+    henkiloOids.toSeq.flatMap(oid =>
+      lukuvuosimaksuRepository.getLukuvuosimaksuByHakijaAndHakukohde(HakijaOid(oid), hakukohdeOid).map(_.maksuntila))
+
+  /**
+   * Hakee annettujen hakukohteiden kaikki lukuvuosimaksut yhdellä kyselyllä vasta, kun ensimmäistä
+   * tilaa tarvitaan. Sopii usean hakemuksen tuloksiin, jottei jokaiselle hakutoiveelle tehdä omaa kyselyä.
+   */
+  private[valintatulosservice] def lukuvuosimaksujenTilatHakukohteittain(hakukohdeOids: Set[HakukohdeOid]): LukuvuosimaksunIlmoittautumisenEsto.Maksuntilat = {
+    // Try muistaa myös epäonnistumisen, jottei epäonnistunutta kyselyä toisteta jokaiselle hakutoiveelle.
+    lazy val tilat: Try[Map[(String, HakukohdeOid), Seq[Maksuntila.Maksuntila]]] = Try {
+      if (hakukohdeOids.isEmpty) Map.empty[(String, HakukohdeOid), Seq[Maksuntila.Maksuntila]]
+      else timed(s"Lukuvuosimaksujen haku ${hakukohdeOids.size} hakukohteelle", 1000) {
+        lukuvuosimaksuRepository.getLukuvuosimaksus(hakukohdeOids)
+          .groupBy(m => (m.personOid, m.hakukohdeOid))
+          .view.mapValues(_.map(_.maksuntila)).toMap
+      }
+    }
+    (henkiloOids, hakukohdeOid) => henkiloOids.toSeq.flatMap(oid => tilat.get.getOrElse((oid, hakukohdeOid), Nil))
+  }
+
+  /** Usean hakemuksen tuloksiin: maksut haetaan kerralla tutkintoon johtavista kk-hakukohteista. */
+  private def lukuvuosimaksunEstonTiedotHakukohteille(hakukohteet: Iterable[HakukohdeRecord]): LukuvuosimaksunIlmoittautumisenEsto.Tiedot = {
+    val kkHakukohteet = kkTutkintoonJohtavat(hakukohteet)
+    LukuvuosimaksunIlmoittautumisenEsto.Tiedot(kkHakukohteet, lukuvuosimaksujenTilatHakukohteittain(kkHakukohteet))
+  }
+
+  private def kkTutkintoonJohtavat(hakukohteet: Iterable[HakukohdeRecord]): Set[HakukohdeOid] =
+    hakukohteet.collect { case h if h.kktutkintoonJohtava => h.oid }.toSet
 
   def julkaistavaTulos(sijoitteluTulos: HakemuksenSijoitteluntulos,
                        haku: Haku,

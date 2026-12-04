@@ -12,8 +12,9 @@ import fi.vm.sade.valintatulosservice.oili.OiliService
 import fi.vm.sade.valintatulosservice.oppijanumerorekisteri.{Henkilo, OppijanumerorekisteriService}
 import fi.vm.sade.valintatulosservice.security.{CasSession, Role, ServiceTicket}
 import fi.vm.sade.valintatulosservice.tarjonta.{Haku, HakuService, HakukohdeOili, YhdenPaikanSaanto}
-import fi.vm.sade.valintatulosservice.valintarekisteri.db.{SessionRepository, ValinnantulosRepository}
+import fi.vm.sade.valintatulosservice.valintarekisteri.db.{LukuvuosimaksuRepository, SessionRepository, ValinnantulosRepository}
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
+import fi.vm.sade.valintatulosservice.valintarekisteri.hakukohde.HakukohdeRecordService
 import org.junit.runner.RunWith
 import org.scalatra.swagger.Swagger
 import org.scalatra.test.{EmbeddedJettyContainer, HttpComponentsClient}
@@ -29,14 +30,14 @@ import java.util.UUID
 @RunWith(classOf[JUnitRunner])
 class OiliServletSpec extends Specification with EmbeddedJettyContainer with HttpComponentsClient with BeforeAfterAll
   with ForEach[(String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository,
-                ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService)]
+                ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository)]
   with ITSetup with Mockito with Logging {
 
   override def beforeAll(): Unit = start()
   override def afterAll(): Unit = stop()
 
   def foreach[R: AsResult](f: ((String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository,
-                                ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService)) => R): org.specs2.execute.Result = {
+                                ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository)) => R): org.specs2.execute.Result = {
     val sessionRepository = mock[SessionRepository]
     val valinnantulosRepository = mock[ValinnantulosRepository]
     val valinnantulosService = mock[ValinnantulosService]
@@ -44,14 +45,16 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
     val ataruHakemusRepository = mock[AtaruHakemusRepository]
     val oppijanumerorekisteriService = mock[OppijanumerorekisteriService]
     val ohjausparametritService = mock[OhjausparametritService]
+    val hakukohdeRecordService = mock[HakukohdeRecordService]
+    val lukuvuosimaksuRepository = mock[LukuvuosimaksuRepository]
     val oiliService = new OiliService(ataruHakemusRepository, hakuService, valinnantulosService,
-      oppijanumerorekisteriService, valinnantulosRepository, ohjausparametritService, TimeUtil())
+      oppijanumerorekisteriService, valinnantulosRepository, ohjausparametritService, TimeUtil(), hakukohdeRecordService, lukuvuosimaksuRepository)
     val audit = mock[Audit]
 
     val servlet = new OiliServlet(audit, oiliService, sessionRepository)(mock[Swagger])
     ServletTest.withServlet(this, servlet, (uri: String) => AsResult(f((uri, oiliService, sessionRepository,
       oppijanumerorekisteriService, valinnantulosRepository, valinnantulosService, hakuService,
-      ataruHakemusRepository, ohjausparametritService))))
+      ataruHakemusRepository, ohjausparametritService, hakukohdeRecordService, lukuvuosimaksuRepository))))
   }
 
   private val sessionId = UUID.randomUUID()
@@ -63,14 +66,14 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
   private val henkilo = Henkilo(hakijaOid, None, None, Some("Sukunimi"), Some("Etunimet"), None, None)
 
   "GET /cas/oili/ilmoittautuja/:henkiloOid" in {
-    "palauttaa 403 jos ei OILI_READ-roolia" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "palauttaa 403 jos ei OILI_READ-roolia" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       t._3.get(any()) returns Some(sessionWithoutOili)
       get(t._1 + s"/ilmoittautuja/${hakijaOid.toString}", Seq.empty, headers) {
         status must_== 403
       }
     }
 
-    "palauttaa 403 kun oikeustarkistus epäonnistuu vasta kutsuketjun sisällä" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "palauttaa 403 kun oikeustarkistus epäonnistuu vasta kutsuketjun sisällä" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val hakemusOid = HakemusOid("1.2.246.562.11.00000000001")
       val hakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
       val hakuOid = HakuOid("1.2.246.562.29.00000000001")
@@ -88,7 +91,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "palauttaa 404 kun henkilöllä ei ole hakemuksia" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "palauttaa 404 kun henkilöllä ei ole hakemuksia" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       t._3.get(any()) returns Some(oiliSession)
       t._4.henkilot(Set(hakijaOid)) returns Right(Map(hakijaOid -> henkilo))
       t._5.getHakijanHakemusOidit(hakijaOid) returns Set.empty[HakemusOid]
@@ -97,7 +100,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "käyttää viimeisimmän hakemuksen asiointikieltä kun ONR:llä ei ole asiointikieltä" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "käyttää viimeisimmän hakemuksen asiointikieltä kun ONR:llä ei ole asiointikieltä" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val hakemusOid1 = HakemusOid("1.2.246.562.11.00000000001")
       val hakemusOid2 = HakemusOid("1.2.246.562.11.00000000002")
       val hakukohdeOid1 = HakukohdeOid("1.2.246.562.20.00000000001")
@@ -136,7 +139,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "asettaa hakutoiveenNumeron hakukohteen prioriteetin mukaan" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "asettaa hakutoiveenNumeron hakukohteen prioriteetin mukaan" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val hakemusOid = HakemusOid("1.2.246.562.11.00000000001")
       val ekaHakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
       val tokaHakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000002")
@@ -166,7 +169,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "palauttaa kaikki hakutoiveet myös ilman vastaanottoa" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "palauttaa kaikki hakutoiveet myös ilman vastaanottoa" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val hakemusOid = HakemusOid("1.2.246.562.11.00000000001")
       val hyvaksyttyHakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
       val hylattyHakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000002")
@@ -198,7 +201,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "palauttaa 404 kun haun hakukierros on päättynyt" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "palauttaa 404 kun haun hakukierros on päättynyt" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val hakemusOid = HakemusOid("1.2.246.562.11.00000000001")
       val hakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
       val hakuOid = HakuOid("1.2.246.562.29.00000000001")
@@ -221,7 +224,7 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
       }
     }
 
-    "suodattaa pois hakemukset, joiden haun hakukierros on päättynyt" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService) =>
+    "suodattaa pois hakemukset, joiden haun hakukierros on päättynyt" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
       val aktiivinenHakemusOid = HakemusOid("1.2.246.562.11.00000000001")
       val paattynytHakemusOid = HakemusOid("1.2.246.562.11.00000000002")
       val aktiivinenHakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
@@ -255,6 +258,58 @@ class OiliServletSpec extends Specification with EmbeddedJettyContainer with Htt
         body must not(contain(paattynytHakemusOid.toString))
       }
     }
+
+    "estää ilmoittautumisen, kun tutkintoon johtavan kk-hakukohteen lukuvuosimaksu on maksamatta" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
+      val (hakemusOid, hakukohdeOid, hakuOid) = alustaMaksuvelvollinenHakija(t)
+      t._11.getLukuvuosimaksuByHakijaAndHakukohde(hakijaOid, hakukohdeOid) returns None
+
+      get(t._1 + s"/ilmoittautuja/${hakijaOid.toString}", Seq.empty, headers) {
+        status must_== 200
+        body must contain("\"vastaanotonTila\":\"VASTAANOTTANUT_SITOVASTI\",\"onkoIlmoittauduttavissa\":false")
+      }
+    }
+
+    "sallii ilmoittautumisen, kun lukuvuosimaksu on maksettu" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
+      val (hakemusOid, hakukohdeOid, hakuOid) = alustaMaksuvelvollinenHakija(t)
+      t._11.getLukuvuosimaksuByHakijaAndHakukohde(hakijaOid, hakukohdeOid) returns
+        Some(Lukuvuosimaksu(hakijaOid.toString, hakukohdeOid, Maksuntila.maksettu, "1.2.246.562.24.2", new java.util.Date()))
+
+      get(t._1 + s"/ilmoittautuja/${hakijaOid.toString}", Seq.empty, headers) {
+        status must_== 200
+        body must contain("\"vastaanotonTila\":\"VASTAANOTTANUT_SITOVASTI\",\"onkoIlmoittauduttavissa\":true")
+      }
+    }
+
+    "estää ilmoittautumisen eikä kaadu, kun hakukohteen tietoja ei saada" in { t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository) =>
+      val (hakemusOid, hakukohdeOid, hakuOid) = alustaMaksuvelvollinenHakija(t)
+      t._10.getHakukohdeRecord(hakukohdeOid) returns Left(new RuntimeException("test"))
+
+      get(t._1 + s"/ilmoittautuja/${hakijaOid.toString}", Seq.empty, headers) {
+        status must_== 200
+        body must contain("\"vastaanotonTila\":\"VASTAANOTTANUT_SITOVASTI\",\"onkoIlmoittauduttavissa\":false")
+      }
+    }
+  }
+
+  private def alustaMaksuvelvollinenHakija(t: (String, OiliService, SessionRepository, OppijanumerorekisteriService, ValinnantulosRepository, ValinnantulosService, HakuService, AtaruHakemusRepository, OhjausparametritService, HakukohdeRecordService, LukuvuosimaksuRepository)): (HakemusOid, HakukohdeOid, HakuOid) = {
+    val hakemusOid = HakemusOid("1.2.246.562.11.00000000001")
+    val hakukohdeOid = HakukohdeOid("1.2.246.562.20.00000000001")
+    val hakuOid = HakuOid("1.2.246.562.29.00000000001")
+
+    t._3.get(any()) returns Some(oiliSession)
+    t._4.henkilot(Set(hakijaOid)) returns Right(Map(hakijaOid -> henkilo))
+    t._5.getHakijanHakemusOidit(hakijaOid) returns Set(hakemusOid)
+    t._8.getHakemukset(any[WithHakemusOids]()) returns Right(AtaruResponse(List(
+      ataruHakemusFixture(hakemusOid, hakuOid, hakukohdeOid, asiointikieli = "fi", jattoAjanhetki = None)
+        .copy(paymentObligations = Map(hakukohdeOid.toString -> "REQUIRED"))
+    ), None))
+    t._6.getValinnantuloksetForHakemuksetIlmanOrganisaatiotarkistusta(any[Set[HakemusOid]], any[AuditInfo]) returns
+      Set(valinnantulosFixture(hakemusOid, hakukohdeOid))
+    t._7.getHakukohdeOili(hakukohdeOid) returns Right(hakukohdeOiliFixture(hakukohdeOid, hakuOid))
+    t._7.getHaku(hakuOid) returns Right(hakuFixture(hakuOid).copy(korkeakoulu = true, toinenAste = false))
+    t._9.ohjausparametrit(hakuOid) returns Right(aktiivinenOhjausparametrit.copy(ilmoittautuminenPaattyy = Some(ZonedDateTime.now.plusDays(30))))
+    t._10.getHakukohdeRecord(hakukohdeOid) returns Right(YPSHakukohde(hakukohdeOid, hakuOid, Syksy(2026)))
+    (hakemusOid, hakukohdeOid, hakuOid)
   }
 
   private val aktiivinenOhjausparametrit: Ohjausparametrit =

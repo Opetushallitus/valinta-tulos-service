@@ -34,7 +34,7 @@ class StreamingValintatulosService(valintatulosService: ValintatulosService,
     val parallelHakukohdeOids = hakukohdeOids.par
     parallelHakukohdeOids.tasksupport = taskSupport
     val hakemustenTulokset: Option[Iterator[Hakemuksentulos]] = Some(parallelHakukohdeOids.map { hakukohdeOid =>
-      valintatulosService.hakemustenTulosByHakukohde(hakuOid, hakukohdeOid, Some(haunVastaanototByHakijaOid), vainHakukohteenTiedot = true) match {
+      valintatulosService.hakemustenTulosByHakukohde(hakuOid, hakukohdeOid, Some(haunVastaanototByHakijaOid), vainHakukohteenTiedot = true, lukuvuosimaksunEsto = false) match {
         case Right(it) =>
           //Siivotaan hakemusten tuloksista muihin kuin tähän hakukohteeseen kohdistuneet hakutoiveet.
           it.map(ht => ht.copy(hakutoiveet = ht.hakutoiveet.filter(ht => ht.hakukohdeOid.equals(hakukohdeOid))))
@@ -73,7 +73,7 @@ class StreamingValintatulosService(valintatulosService: ValintatulosService,
     val haunVastaanototByHakijaOid = timed("Fetch haun vastaanotot for haku: " + hakuOid, 1000) {
       virkailijaVastaanottoRepository.findHaunVastaanotot(hakuOid).groupBy(_.henkiloOid)
     }
-    val hakemustenTulokset: Option[Iterator[Hakemuksentulos]] = valintatulosService.hakemustenTulosByHaku(hakuOid, Some(haunVastaanototByHakijaOid))
+    val hakemustenTulokset: Option[Iterator[Hakemuksentulos]] = valintatulosService.hakemustenTulosByHaku(hakuOid, Some(haunVastaanototByHakijaOid), lukuvuosimaksunEsto = false)
     val hakutoiveidenTuloksetByHakemusOid: Map[HakemusOid, (String, List[Hakutoiveentulos])] = timed(s"Find hakutoiveiden tulokset for haku $hakuOid", 1000) {
       hakemustenTulokset match {
         case Some(hakemustenTulosIterator) => hakemustenTulosIterator.map(h => (h.hakemusOid, (h.hakijaOid, h.hakutoiveet))).toMap

@@ -22,9 +22,13 @@ trait LukuvuosimaksuRepositoryImpl extends LukuvuosimaksuRepository with Valinta
 
   def getLukuvuosimaksus(hakukohdeOids: Set[HakukohdeOid]): List[Lukuvuosimaksu] = {
     val hakukohdeOidsJsonArray: String = Serialization.write(hakukohdeOids.map(_.s))(DefaultFormats)
+    // Hakukohteet puretaan riveiksi, jotta tietokanta voi tehdä hash-liitoksen. Ehto
+    // "jsonb ? hakukohdeoid" vertaisi jokaista riviä koko hakukohdelistaan, mikä on
+    // isoilla hakukohdelistoilla moninkertaisesti hitaampaa.
     val query =
       sql"""select personoid, hakukohdeoid, maksuntila, muokkaaja, luotu
-            from lukuvuosimaksut where ${hakukohdeOidsJsonArray}::jsonb ?? hakukohdeoid
+            from lukuvuosimaksut
+            where hakukohdeoid in (select jsonb_array_elements_text(${hakukohdeOidsJsonArray}::jsonb))
          """.as[BulkResultType]
     runBlocking(query).map(m =>
       Lukuvuosimaksu(

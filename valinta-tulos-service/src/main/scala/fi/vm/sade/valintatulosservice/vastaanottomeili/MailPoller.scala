@@ -311,7 +311,7 @@ class MailPoller(mailPollerRepository: MailPollerRepository,
   private def fetchHakemuksentulos(hakemus: Hakemus): Option[Hakemuksentulos] = {
     try {
       timed(s"Hakemuksen tulos hakemukselle ${hakemus.oid}", 50) {
-        valintatulosService.hakemuksentulos(hakemus)
+        valintatulosService.hakemuksentulos(hakemus, lukuvuosimaksunEsto = false)
       }
     } catch {
       case e: Exception =>
