@@ -25,7 +25,7 @@ class LukuvuosimaksuServletWithCAS(lukuvuosimaksuService: LukuvuosimaksuService,
                                   (implicit val swagger: Swagger, appConfig: VtsAppConfig)
   extends VtsServletBase with CasAuthenticatedServlet with AuditInfoParameter {
 
-  implicit val defaultFormats: Formats = JsonFormats.jsonFormats + new Scala213EnumNameSerializer(Maksuntila)
+  implicit val defaultFormats: Formats = JsonFormats.jsonFormats + new EnumNameSerializer(Maksuntila)
 
   override protected def applicationDescription: String = "Lukuvuosimaksujen rajapinnat (CAS-autentikoitu)"
 
