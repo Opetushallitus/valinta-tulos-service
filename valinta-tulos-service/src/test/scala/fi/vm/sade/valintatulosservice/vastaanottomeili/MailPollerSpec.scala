@@ -38,7 +38,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         mailPollerRepository.candidates(hakukohdeOidA, recheckIntervalHours = 0) returns Set((hakemusOidA, hakukohdeOidA, None, true))
         mailPollerRepository.lastChecked(hakukohdeOidA) returns None
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusA)
-        valintatulosService.hakemuksentulos(hakemusA) returns Some(hakemuksentulosA)
+        valintatulosService.hakemuksentulos(hakemusA, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosA)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual List(Ilmoitus(
           hakemusOid = hakemusOidA,
           hakijaOid = hakijaOidA,
@@ -80,7 +80,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         ohjausparametritService.ohjausparametrit(hakuOidA) returns Right(Ohjausparametrit(Vastaanottoaikataulu(None, None), None, None, Some(hakukierrosPaattyy), None, None, None, false, false, false))
         mailPollerRepository.lastChecked(hakukohdeOidA) returns None
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusB)
-        valintatulosService.hakemuksentulos(hakemusB) returns Some(hakemuksentulosB)
+        valintatulosService.hakemuksentulos(hakemusB, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosB)
         oppijanTunnistusService.luoSecureLink(hakijaOidB, hakemusOidB, emailB, asiointikieliA, Some(hakukierrosPaattyy.toInstant.toEpochMilli)) returns Right(OppijanTunnistus(secureLinkA))
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual List(Ilmoitus(
           hakemusOid = hakemusOidB,
@@ -132,7 +132,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosC)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosC)
         suoritusService.getAndStorePaatettavatOpiskeluOikeudet(HakijaOid(hakijaOidC), hakuOidA, hakukohdeOidB, hakemusOidC) returns List.empty
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual List(Ilmoitus(
           hakemusOid = hakemusOidC,
@@ -184,7 +184,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosD)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosD)
         suoritusService.getAndStorePaatettavatOpiskeluOikeudet(HakijaOid(hakijaOidC), hakuOidA, hakukohdeOidC, hakemusOidC) returns List.empty
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual List(Ilmoitus(
           hakemusOid = hakemusOidC,
@@ -236,7 +236,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosE)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosE)
         suoritusService.getAndStorePaatettavatOpiskeluOikeudet(HakijaOid(hakijaOidC), hakuOidA, hakukohdeOidB, hakemusOidC) returns List.empty
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual List(Ilmoitus(
           hakemusOid = hakemusOidC,
@@ -276,7 +276,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         mailPollerRepository.candidates(hakukohdeOidA, recheckIntervalHours = 0) returns Set((hakemusOidA, hakukohdeOidA, Some(Vastaanottoilmoitus), true))
         mailPollerRepository.lastChecked(hakukohdeOidA) returns None
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusA)
-        valintatulosService.hakemuksentulos(hakemusA) returns Some(hakemuksentulosA)
+        valintatulosService.hakemuksentulos(hakemusA, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosA)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual Nil
         there was one (mailPollerRepository).markAsToBeSent(Set.empty)
         there was no (suoritusService).getAndStorePaatettavatOpiskeluOikeudet(any[HakijaOid], any[HakuOid], any[HakukohdeOid], any[HakemusOid])
@@ -290,7 +290,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         mailPollerRepository.candidates(hakukohdeOidA, recheckIntervalHours = 0) returns Set((hakemusOidA, hakukohdeOidA, Some(Vastaanottoilmoitus), false))
         mailPollerRepository.lastChecked(hakukohdeOidA) returns None
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusA)
-        valintatulosService.hakemuksentulos(hakemusA) returns Some(hakemuksentulosA)
+        valintatulosService.hakemuksentulos(hakemusA, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosA)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual  List(Ilmoitus(
           hakemusOid = hakemusOidA,
           hakijaOid = hakijaOidA,
@@ -341,7 +341,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosC)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosC)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual Nil
         there was three (mailPollerRepository).markAsToBeSent(Set.empty)
       }
@@ -366,7 +366,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosD)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosD)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual Nil
         there was three (mailPollerRepository).markAsToBeSent(Set.empty)
         there was no (suoritusService).getAndStorePaatettavatOpiskeluOikeudet(any[HakijaOid], any[HakuOid], any[HakukohdeOid], any[HakemusOid])
@@ -392,7 +392,7 @@ class MailPollerSpec extends Specification with MockitoMatchers {
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidA) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidB) returns Iterator(hakemusC)
         hakemusRepository.findHakemuksetByHakukohde(hakuOidA, hakukohdeOidC) returns Iterator(hakemusC)
-        valintatulosService.hakemuksentulos(hakemusC) returns Some(hakemuksentulosE)
+        valintatulosService.hakemuksentulos(hakemusC, lukuvuosimaksunEsto = false) returns Some(hakemuksentulosE)
         service.pollForAllMailables(mailDecorator, 1, oneMinute).mailables mustEqual Nil
         there was three (mailPollerRepository).markAsToBeSent(Set.empty)
         there was no (suoritusService).getAndStorePaatettavatOpiskeluOikeudet(any[HakijaOid], any[HakuOid], any[HakukohdeOid], any[HakemusOid])

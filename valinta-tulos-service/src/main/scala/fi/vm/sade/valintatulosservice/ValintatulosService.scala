@@ -57,7 +57,7 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
   }
 
   def hakemuksentulos(hakemusOid: HakemusOid): Option[Hakemuksentulos] =
-    hakemusRepository.findHakemus(hakemusOid).right.toOption.flatMap(hakemuksentulos)
+    hakemusRepository.findHakemus(hakemusOid).right.toOption.flatMap(h => hakemuksentulos(h))
 
   def hakemuksentulos(hakemusOids: Set[HakemusOid]): List[Hakemuksentulos] =
     hakemusRepository.findHakemuksetByOids(hakemusOids).flatMap(h =>
@@ -110,7 +110,11 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
       })
   }
 
-  def hakemuksentulos(h: Hakemus): Option[Hakemuksentulos] = {
+  /**
+   * @param lukuvuosimaksunEsto päätelläänkö hakijalle lukuvuosimaksun ilmoittautumisen esto. Sähköpostien
+   *                            lähetys ei käytä ilmoittautumisen tietoja ja antaa false.
+   */
+  def hakemuksentulos(h: Hakemus, lukuvuosimaksunEsto: Boolean = true): Option[Hakemuksentulos] = {
     for {
       haku <- hakuService.getHaku(h.hakuOid).right.toOption
       ilmoittautumisenAikaleimat = timed(s"Ilmoittautumisten aikaleimojen haku hakijalle ${h.henkiloOid}", 1000) {
@@ -135,7 +139,8 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
         _ => Seq(tulos),
         vastaanottoKaudella = vastaanototKausilla.get,
         ilmoittautumisenAikaleimat = ilmoittautumisenAikaleimat,
-        lukuvuosimaksunEsto = Some(LukuvuosimaksunIlmoittautumisenEsto.Tiedot(kkTutkintoonJohtavat(hakukohdeRecords), lukuvuosimaksujenTilatHakijoittain))
+        lukuvuosimaksunEsto = Option.when(lukuvuosimaksunEsto)(
+          LukuvuosimaksunIlmoittautumisenEsto.Tiedot(kkTutkintoonJohtavat(hakukohdeRecords), lukuvuosimaksujenTilatHakijoittain))
       ).toSeq.headOption
     } yield hakemus
   }
