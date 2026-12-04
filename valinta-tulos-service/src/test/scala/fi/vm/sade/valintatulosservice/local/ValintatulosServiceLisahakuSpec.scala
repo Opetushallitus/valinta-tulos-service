@@ -39,8 +39,8 @@ class ValintatulosServiceLisahakuSpec extends ITSpecification with Mockito {
             _.copy(hakuOid = hakuOid, koulutuksenAlkamiskausiUri = None, koulutuksenAlkamisvuosi = None))
         }
         val recordService = new HakukohdeRecordService(hakuServiceIlmanAlkamiskautta, valintarekisteriDb, true)
-        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, hakemusRepository, valintarekisteriDb,
-          ohjausparametritService, hakuServiceIlmanAlkamiskautta, valintarekisteriDb, recordService, valintatulosDao, koodistoService)
+        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, ohjausparametritService, hakemusRepository, valintarekisteriDb,
+          hakuServiceIlmanAlkamiskautta, valintarekisteriDb, recordService, valintatulosDao, koodistoService, TimeUtil())
         val hakutoiveet = service.hakemuksentulos(hakemusOid).get.hakutoiveet
         hakutoiveet.map(_.hakukohdeOid) must_== hakukohdeOidit
         hakutoiveet.foreach { hakutoive =>
@@ -74,8 +74,8 @@ class ValintatulosServiceLisahakuSpec extends ITSpecification with Mockito {
         valintarekisteriDb.findHakukohde(toinenHakukohdeOid) must beNone
 
         val testinHakukohdeRecordService = new HakukohdeRecordService(hakukohteidenHakuService, valintarekisteriDb, true)
-        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, hakemusRepository, valintarekisteriDb,
-          ohjausparametritService, hakuService, valintarekisteriDb, testinHakukohdeRecordService, valintatulosDao, koodistoService)
+        val service = new ValintatulosService(valintarekisteriDb, sijoittelutulosService, ohjausparametritService, hakemusRepository, valintarekisteriDb,
+          hakuService, valintarekisteriDb, testinHakukohdeRecordService, valintatulosDao, koodistoService, TimeUtil())
         val hakutoiveet = service.hakemuksentulos(hakemusOid).get.hakutoiveet
         checkHakutoiveState(hakutoiveet.find(_.hakukohdeOid == ensimmainenHakukohdeOid).get, Valintatila.hyväksytty, Vastaanottotila.kesken, Vastaanotettavuustila.vastaanotettavissa_sitovasti, true)
         checkHakutoiveState(hakutoiveet.find(_.hakukohdeOid == toinenHakukohdeOid).get, Valintatila.kesken, Vastaanottotila.kesken, Vastaanotettavuustila.ei_vastaanotettavissa, false)
