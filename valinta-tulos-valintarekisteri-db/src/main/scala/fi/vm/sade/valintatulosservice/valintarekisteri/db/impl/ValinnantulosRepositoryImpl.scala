@@ -173,6 +173,7 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
             left join deleted_vastaanotot as vd on vd.id = v.deleted
             join valinnantilat as ti on ti.hakukohde_oid = v.hakukohde
                 and ti.henkilo_oid = v.henkilo
+                and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
             where ti.valintatapajono_oid = ${valintatapajonoOid}
                 and ti.hakemus_oid = ${hakemusOid}
             order by v.timestamp asc
@@ -195,6 +196,7 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
             from ilmoittautumiset as i
             join valinnantilat as ti on ti.hakukohde_oid = i.hakukohde
                 and ti.henkilo_oid = i.henkilo
+                and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
             where ti.valintatapajono_oid = ${valintatapajonoOid}
                 and ti.hakemus_oid = ${hakemusOid}
             union all
@@ -202,6 +204,7 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
             from ilmoittautumiset_history as i
             join valinnantilat as ti on ti.hakukohde_oid = i.hakukohde
                 and ti.henkilo_oid = i.henkilo
+                and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
             where ti.valintatapajono_oid = ${valintatapajonoOid}
                 and ti.hakemus_oid = ${hakemusOid})
             order by ts asc
@@ -267,8 +270,10 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
               and tu.valintatapajono_oid = ti.valintatapajono_oid
           left join vastaanotot as v on v.hakukohde = ti.hakukohde_oid
               and v.henkilo = ti.henkilo_oid and v.deleted is null
+              and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
           left join ilmoittautumiset as i on i.hakukohde = ti.hakukohde_oid
               and i.henkilo = ti.henkilo_oid
+              and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
           left join tilat_kuvaukset tk
             on ti.valintatapajono_oid = tk.valintatapajono_oid
               and ti.hakemus_oid = tk.hakemus_oid
@@ -309,8 +314,10 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
                 and tu.valintatapajono_oid = ti.valintatapajono_oid
             left join vastaanotot as v on v.hakukohde = ti.hakukohde_oid
                 and v.henkilo = ti.henkilo_oid and v.deleted is null
+                and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
             left join ilmoittautumiset as i on i.hakukohde = ti.hakukohde_oid
                 and i.henkilo = ti.henkilo_oid
+                and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
             left join tilat_kuvaukset tk
               on ti.valintatapajono_oid = tk.valintatapajono_oid
                 and ti.hakemus_oid = tk.hakemus_oid
@@ -394,8 +401,10 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
               and tu.valintatapajono_oid = ti.valintatapajono_oid
           left join vastaanotot as v on v.hakukohde = ti.hakukohde_oid
               and v.henkilo = ti.henkilo_oid and v.deleted is null
+              and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
           left join ilmoittautumiset as i on i.hakukohde = ti.hakukohde_oid
               and i.henkilo = ti.henkilo_oid
+              and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
           left join tilat_kuvaukset tk
             on ti.valintatapajono_oid = tk.valintatapajono_oid
               and ti.hakemus_oid = tk.hakemus_oid
@@ -438,8 +447,10 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
           left join vastaanotot as v on v.hakukohde = (select * from jonon_hakukohde)
               and v.henkilo = ti.henkilo_oid
               and v.deleted is null
+              and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
           left join ilmoittautumiset as i on i.hakukohde = (select * from jonon_hakukohde)
               and i.henkilo = ti.henkilo_oid
+              and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
           left join tilat_kuvaukset tk
             on ti.valintatapajono_oid = tk.valintatapajono_oid
               and ti.hakemus_oid = tk.hakemus_oid
@@ -496,8 +507,10 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
         and tu.hakukohde_oid = ti.hakukohde_oid
              left join vastaanotot as v on v.hakukohde = ti.hakukohde_oid and v.henkilo = ti.henkilo_oid and v.deleted is null
         and v.hakukohde = ti.hakukohde_oid
+        and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
              left join ehdollisen_hyvaksynnan_ehto as eh on eh.valintatapajono_oid = ti.valintatapajono_oid and eh.hakemus_oid = ti.hakemus_oid
              left join ilmoittautumiset as i on i.henkilo = ti.henkilo_oid and i.hakukohde = ti.hakukohde_oid
+        and (i.hakemus_oid is null or i.hakemus_oid = ti.hakemus_oid)
              left join tilat_kuvaukset tk
                        on ti.valintatapajono_oid = tk.valintatapajono_oid
                            and ti.hakemus_oid = tk.hakemus_oid
@@ -527,6 +540,7 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
             and tu.valintatapajono_oid = ti.valintatapajono_oid
           left join vastaanotot as v on v.hakukohde = ti.hakukohde_oid
             and v.henkilo = ti.henkilo_oid and v.deleted is null
+            and (v.hakemus_oid is null or v.hakemus_oid = ti.hakemus_oid)
           left join jonosijat js on ti.hakemus_oid = js.hakemus_oid
             and ti.valintatapajono_oid = js.valintatapajono_oid
           left join valintatapajonot jo on jo.sijoitteluajo_id = js.sijoitteluajo_id
@@ -830,23 +844,44 @@ trait ValinnantulosRepositoryImpl extends ValinnantulosRepository with Valintare
       """.as[(String, HakukohdeOid, Instant)]
   }
 
-  override def storeIlmoittautuminen(henkiloOid: String, ilmoittautuminen: Ilmoittautuminen, ifUnmodifiedSince: Option[Instant] = None): DBIO[Unit] = {
-    sqlu"""insert into ilmoittautumiset (henkilo, hakukohde, tila, ilmoittaja, selite)
+  override def storeIlmoittautuminen(henkiloOid: String, hakemusOid: HakemusOid, ilmoittautuminen: Ilmoittautuminen, ifUnmodifiedSince: Option[Instant] = None): DBIO[Unit] = {
+    sqlu"""insert into ilmoittautumiset (henkilo, hakukohde, hakemus_oid, tila, ilmoittaja, selite)
              values (${henkiloOid},
                      ${ilmoittautuminen.hakukohdeOid},
+                     ${hakemusOid},
                      ${ilmoittautuminen.tila.toString}::ilmoittautumistila,
                      ${ilmoittautuminen.muokkaaja},
                      ${ilmoittautuminen.selite})
              on conflict on constraint ilmoittautumiset_pkey do update
              set tila = excluded.tila,
+                 hakemus_oid = excluded.hakemus_oid,
                  ilmoittaja = excluded.ilmoittaja,
                  selite = excluded.selite
+             -- saman tilan tallentaminen uudelleen ei täytä puuttuvaa hakemus_oid:tä, vain täyttöajo tekee sen
              where ilmoittautumiset.tila <> excluded.tila
+                 -- toisen hakemuksen ilmoittautumista ei ylikirjoiteta; EiTehty-rivi ei ole ilmoittautuminen, joten sen saa ottaa
+                 and (ilmoittautumiset.hakemus_oid is null
+                      or ilmoittautumiset.hakemus_oid = excluded.hakemus_oid
+                      or ilmoittautumiset.tila = 'EiTehty')
                  and (${ifUnmodifiedSince}::timestamptz is null
                       or ilmoittautumiset.system_time @> ${ifUnmodifiedSince})""".flatMap {
       case 1 => DBIO.successful(())
-      case _ => DBIO.failed(new ConcurrentModificationException(s"Ilmoittautumista $ilmoittautuminen ei voitu päivittää, koska joku oli muokannut sitä samanaikaisesti (${format(ifUnmodifiedSince)})"))
+      case _ => findToisenHakemuksenIlmoittautuminen(henkiloOid, ilmoittautuminen.hakukohdeOid, hakemusOid).flatMap {
+        case Some(toinenHakemusOid) =>
+          DBIO.failed(ToisenHakemuksenTulosException(henkiloOid, ilmoittautuminen.hakukohdeOid, hakemusOid, toinenHakemusOid, ToisenHakemuksenTulosException.Ilmoittautuminen))
+        case None =>
+          DBIO.failed(new ConcurrentModificationException(s"Ilmoittautumista $ilmoittautuminen ei voitu päivittää, koska joku oli muokannut sitä samanaikaisesti (${format(ifUnmodifiedSince)})"))
+      }
     }
+  }
+
+  override def findToisenHakemuksenIlmoittautuminen(henkiloOid: String, hakukohdeOid: HakukohdeOid, hakemusOid: HakemusOid): DBIO[Option[HakemusOid]] = {
+    sql"""select hakemus_oid from ilmoittautumiset
+          where henkilo = ${henkiloOid}
+            and hakukohde = ${hakukohdeOid}
+            and hakemus_oid is not null
+            and hakemus_oid <> ${hakemusOid}
+            and tila <> 'EiTehty'""".as[String].headOption.map(_.map(HakemusOid))
   }
 
   override def resetIlmoittautuminen(henkiloOid: String, hakukohdeOid: HakukohdeOid): DBIO[Unit] = {

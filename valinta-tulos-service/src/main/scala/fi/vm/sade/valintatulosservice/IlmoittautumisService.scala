@@ -3,7 +3,7 @@ package fi.vm.sade.valintatulosservice
 import fi.vm.sade.valintatulosservice.domain.Hakemuksentulos
 import fi.vm.sade.valintatulosservice.json.JsonFormats
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.{HakijaVastaanottoRepository, ValinnantulosRepository}
-import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakukohdeOid, Ilmoittautuminen, SijoitteluajonIlmoittautumistila, VastaanotaSitovasti}
+import fi.vm.sade.valintatulosservice.valintarekisteri.domain.{HakemusOid, HakukohdeOid, Ilmoittautuminen, SijoitteluajonIlmoittautumistila, ToisenHakemuksenTulosException, VastaanotaSitovasti}
 import org.json4s.jackson.Serialization
 import org.slf4j.LoggerFactory
 
@@ -51,10 +51,12 @@ class IlmoittautumisService(valintatulosService: ValintatulosService, hakijaVast
       throw new IllegalStateException(s"Hakija ${hakemuksenTulos.hakijaOid} ei voi ilmoittautua hakukohteeseen ${hakutoive.hakukohdeOid} koska sitovaa vastaanottoa ei löydy.")
     }
 
-    Try(valinnantulosRepository.runBlocking(valinnantulosRepository.storeIlmoittautuminen(hakemuksenTulos.hakijaOid, ilmoittautuminen))).recover {
-      case e =>
+    Try(valinnantulosRepository.runBlocking(valinnantulosRepository.storeIlmoittautuminen(hakemuksenTulos.hakijaOid, hakemuksenTulos.hakemusOid, ilmoittautuminen, None))).recover {
+      // Muut virheet niellään kuten ennenkin. Jos ilmoittautuminen on jo henkilön toisella hakemuksella, mitään ei
+      // tallentunut eikä uudelleenyritys auta, joten virhe nousee kutsujalle (.get) eikä ilmoittautumista kerrota onnistuneeksi.
+      case e if !e.isInstanceOf[ToisenHakemuksenTulosException] =>
         logger.error(s"Hakijan ${hakemuksenTulos.hakijaOid} ilmoittautumista ei saatu SQL-kantaan!",e)
-    }
+    }.get
 
   }
 }

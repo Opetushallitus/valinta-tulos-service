@@ -17,7 +17,10 @@ trait ValinnantulosRepository extends ValintarekisteriRepository {
 
   def getIlmoittautumisenAikaleimat(hakuOid: HakuOid): DBIO[Iterable[(String, HakukohdeOid, Instant)]]
 
-  def storeIlmoittautuminen(henkiloOid: String, ilmoittautuminen: Ilmoittautuminen, ifUnmodifiedSince: Option[Instant] = None): DBIO[Unit]
+  def storeIlmoittautuminen(henkiloOid: String, hakemusOid: HakemusOid, ilmoittautuminen: Ilmoittautuminen, ifUnmodifiedSince: Option[Instant] = None): DBIO[Unit]
+
+  /** Hakemus, jolle henkilön ilmoittautuminen (muu kuin EiTehty) hakukohteeseen on tallennettu, jos se on muu kuin annettu hakemus. */
+  def findToisenHakemuksenIlmoittautuminen(henkiloOid: String, hakukohdeOid: HakukohdeOid, hakemusOid: HakemusOid): DBIO[Option[HakemusOid]]
 
   def resetIlmoittautuminen(henkiloOid: String, hakukohdeOid: HakukohdeOid): DBIO[Unit]
 
