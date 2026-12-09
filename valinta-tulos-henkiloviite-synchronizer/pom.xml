@@ -5,7 +5,7 @@
     <parent>
         <groupId>fi.vm.sade</groupId>
         <artifactId>valinta-tulos-service-parent</artifactId>
-        <version>8.6.2-SNAPSHOT</version>
+        <version>8.7.0-SNAPSHOT</version>
     </parent>
     <artifactId>valinta-tulos-henkiloviite-synchronizer</artifactId>
     <packaging>jar</packaging>
@@ -140,6 +140,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${plugin.maven-surefire-plugin.version}</version>
+                <configuration>
+                    <!-- Surefiren oletus ei poimi *Spec-luokkia -->
+                    <includes>
+                        <include>**/*Spec.java</include>
+                    </includes>
+                </configuration>
             </plugin>
             <plugin>
                 <artifactId>maven-assembly-plugin</artifactId>
