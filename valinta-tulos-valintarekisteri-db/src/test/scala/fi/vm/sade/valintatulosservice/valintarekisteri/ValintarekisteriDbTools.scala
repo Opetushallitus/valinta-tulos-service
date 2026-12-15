@@ -82,7 +82,11 @@ trait ValintarekisteriDbTools extends Specification  with json4sCustomFormats {
       sqlu"truncate table ehdollisen_hyvaksynnan_ehto_history cascade",
       sqlu"truncate table hyvaksynnan_ehto_hakukohteessa cascade",
       sqlu"truncate table hyvaksynnan_ehto_hakukohteessa_history cascade",
-      sqlu"truncate table yhden_opiskeluoikeuden_saados cascade"
+      sqlu"truncate table yhden_opiskeluoikeuden_saados cascade",
+      sqlu"truncate table hyvaksytyt_ja_julkaistut_hakutoiveet cascade",
+      sqlu"truncate table hyvaksytyt_ja_julkaistut_hakutoiveet_history cascade",
+      sqlu"truncate table tilat_kuvaukset cascade",
+      sqlu"truncate table tilat_kuvaukset_history cascade"
       ).transactionally)
   }
 
