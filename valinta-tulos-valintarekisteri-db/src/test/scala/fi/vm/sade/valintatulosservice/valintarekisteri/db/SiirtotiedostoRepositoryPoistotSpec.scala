@@ -125,6 +125,21 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
 
       db.getHyvaksyttyJulkaistuHakutoivePage(params(end = vanhaLoppu)) must beEmpty
     }
+
+    "send a deletion only in the window where the key's last version ended" in {
+      tallennaHakukohde()
+      tallennaHyvaksyttyJulkaistu()
+      db.runBlocking(sqlu"""update hyvaksytyt_ja_julkaistut_hakutoiveet set selite = 'muutettu'
+                            where henkilo = $henkiloOid and hakukohde = ${hakukohdeOid.toString}""")
+      val ikkunanLoppu = nyt()
+      poistaHyvaksyttyJulkaistu()
+
+      // Ikkunassa päättyi vain päivitystä edeltänyt versio; avain poistettiin vasta ikkunan jälkeen.
+      db.getHyvaksyttyJulkaistuHakutoivePage(params(end = ikkunanLoppu)) must beEmpty
+      val poisto = db.getHyvaksyttyJulkaistuHakutoivePage(params(start = ikkunanLoppu))
+      poisto.map(r => (r.selite, r.deletedAt.isDefined)) must_== List(("muutettu", true))
+      onMyohempi(poisto.head.systemTime, ikkunanLoppu) must beTrue
+    }
   }
 
   "Ilmoittautumisten siirtotiedosto" should {
@@ -150,6 +165,19 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
       tallennaIlmoittautuminen(Lasna)
 
       db.getIlmoittautumisetPage(params()).map(r => (r.tila, r.deletedAt)) must_== List((Lasna, None))
+    }
+
+    "send a deletion only in the window where the key's last version ended" in {
+      tallennaHakukohde()
+      tallennaIlmoittautuminen(Lasna)
+      tallennaIlmoittautuminen(Poissa)
+      val ikkunanLoppu = nyt()
+      poistaIlmoittautuminen()
+
+      db.getIlmoittautumisetPage(params(end = ikkunanLoppu)) must beEmpty
+      val poisto = db.getIlmoittautumisetPage(params(start = ikkunanLoppu))
+      poisto.map(r => (r.tila, r.deletedAt.isDefined)) must_== List((Poissa, true))
+      onMyohempi(poisto.head.timestamp, ikkunanLoppu) must beTrue
     }
   }
 
@@ -184,6 +212,19 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
 
       tallennaValinnantila(Hyvaksytty)
       db.getPoistetutValinnantuloksetForHakukohteet(Seq(hakukohdeOid), alku, loppu) must beEmpty
+    }
+
+    "send a deletion only in the window where the key's last version ended" in {
+      tallennaHakukohde()
+      tallennaValinnantila(Varalla)
+      tallennaValinnantila(Hyvaksytty)
+      val ikkunanLoppu = nyt()
+      db.deleteSijoitteluResultsForHakemusInHakukohde(hakemusOid, hakukohdeOid)
+
+      db.getPoistetutValinnantuloksetForHakukohteet(Seq(hakukohdeOid), alku, ikkunanLoppu) must beEmpty
+      val poisto = db.getPoistetutValinnantuloksetForHakukohteet(Seq(hakukohdeOid), ikkunanLoppu, loppu)
+      poisto.map(_.valinnantila) must_== Seq(Hyvaksytty)
+      onMyohempi(poisto.head.muokattu, ikkunanLoppu) must beTrue
     }
 
     "detect a hakukohde whose only change is a deleted ehto, and move muokattu to the deletion" in {

@@ -24,8 +24,9 @@ Poistetulla rivillä on kenttä `deletedAt` (poistohetki), ja tyypin aikaleimake
 arvot; valinnantuloksella vain valinnantilan kentät. Vastaanotoissa poistotieto on ollut jo aiemmin
 (`deletedAt`, `deletedBy`, `deletedSelite`).
 
-Poistot luetaan history-tauluista: avain on poistettu, jos sen history-rivin upper(system_time) on aikaikkunassa eikä
-päätaulussa ole samaa avainta. Poistajaa ei tiedetä. Poistettu ehdollisen hyväksynnän ehto ei tuota poistoriviä,
+Poistot luetaan history-tauluista: avain on poistettu, jos päätaulussa ei ole samaa avainta ja avaimen uusin
+history-rivi päättyi (upper(system_time)) aikaikkunassa. Jos avain päivitettiin ikkunassa ja poistettiin vasta ikkunan
+jälkeen, poisto lähtee poistohetken ikkunassa poistoa edeltäneillä arvoilla. Poistajaa ei tiedetä. Poistettu ehdollisen hyväksynnän ehto ei tuota poistoriviä,
 vaan valinnantulos lähtee ilman ehtoa ja poistohetken `muokattu`-aikaleimalla.
 
 Aiemmin tehdyt poistot siirtyvät, kun valinta-tulos-servicen rajapinnalla

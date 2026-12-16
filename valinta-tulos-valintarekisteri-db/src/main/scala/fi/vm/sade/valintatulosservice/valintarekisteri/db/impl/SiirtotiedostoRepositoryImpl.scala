@@ -214,10 +214,13 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
   }
 
   /**
-   * Poistettu avain: history-rivi, jonka upper(system_time) on aikavälillä, eikä päätaulussa ole samaa avainta.
-   * Poistohetki on avaimen viimeisin tällainen upper(system_time). Poistettu ja myöhemmin uudelleen lisätty avain
-   * ei ole poisto: voimassa oleva rivi lähtee omassa ikkunassaan. Saman transaktion lisäys ja poisto jättää
-   * tyhjän aikavälin (upper on null), joka ei osu rajaukseen.
+   * Poistettu avain: päätaulussa ei ole avainta, ja avaimen uusin history-rivi päättyi aikavälillä
+   * (upper(system_time) välillä [s, e]). Poistohetki on tämän rivin upper(system_time) ja arvot sen arvot.
+   * Jos avaimella on aikavälin jälkeen päättynyt rivi, avain poistettiin vasta aikavälin jälkeen: aikavälillä
+   * päättynyt rivi on silloin poistoa edeltävä versio, ja poisto lähtee oikealla hetkellä ja arvoilla siinä
+   * ikkunassa, johon se osuu. Poistettu ja myöhemmin uudelleen lisätty avain ei ole poisto: voimassa oleva rivi
+   * lähtee omassa ikkunassaan. Saman transaktion lisäys ja poisto jättää tyhjän aikavälin (upper on null), joka ei
+   * osu rajauksiin.
    */
   override def getPoistetutValinnantuloksetForHakukohteet(hakukohdeOids: Seq[HakukohdeOid], s: String, e: String): Seq[SiirtotiedostoValinnantulos] = {
     if (hakukohdeOids.isEmpty) {
@@ -247,6 +250,12 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                     where ti.hakukohde_oid = vth.hakukohde_oid
                       and ti.valintatapajono_oid = vth.valintatapajono_oid
                       and ti.hakemus_oid = vth.hakemus_oid)
+                  and not exists (
+                    select 1 from valinnantilat_history myohempi
+                    where myohempi.hakukohde_oid = vth.hakukohde_oid
+                      and myohempi.valintatapajono_oid = vth.valintatapajono_oid
+                      and myohempi.hakemus_oid = vth.hakemus_oid
+                      and upper(myohempi.system_time) > $e::timestamptz)
                 order by vth.hakukohde_oid, vth.valintatapajono_oid, vth.hakemus_oid, upper(vth.system_time) desc
             """.as[SiirtotiedostoValinnantulos])
       }
@@ -373,6 +382,10 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                       and not exists (
                         select 1 from hyvaksytyt_ja_julkaistut_hakutoiveet hjh
                         where hjh.henkilo = hjhh.henkilo and hjh.hakukohde = hjhh.hakukohde)
+                      and not exists (
+                        select 1 from hyvaksytyt_ja_julkaistut_hakutoiveet_history myohempi
+                        where myohempi.henkilo = hjhh.henkilo and myohempi.hakukohde = hjhh.hakukohde
+                          and upper(myohempi.system_time) > ${params.end}::timestamptz)
                     order by hjhh.henkilo, hjhh.hakukohde, upper(hjhh.system_time) desc
                 ) poistetut
               ) hakutoiveet
@@ -427,6 +440,10 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                       and not exists (
                         select 1 from ilmoittautumiset i
                         where i.henkilo = ih.henkilo and i.hakukohde = ih.hakukohde)
+                      and not exists (
+                        select 1 from ilmoittautumiset_history myohempi
+                        where myohempi.henkilo = ih.henkilo and myohempi.hakukohde = ih.hakukohde
+                          and upper(myohempi.system_time) > ${params.end}::timestamptz)
                     order by ih.henkilo, ih.hakukohde, upper(ih.system_time) desc
                 ) poistetut
               ) ilmoittautumiset_ja_poistot
