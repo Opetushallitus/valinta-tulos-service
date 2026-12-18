@@ -163,6 +163,19 @@ class ValintarekisteriDbValinnantuloksetSpec extends Specification with ITSetup 
       singleConnectionValintarekisteriDb.runBlocking(singleConnectionValintarekisteriDb.deleteValinnantulos(muokkaaja, valinnantulos.copy(poistettava = Some(true))))
       singleConnectionValintarekisteriDb.getValinnantuloksetForValintatapajono(valintatapajonoOid) mustEqual Set()
     }
+    "not delete valinnantulos while its ehdollisen hyväksynnän ehto exists" in {
+      // Ehdon viiteavain valinnantuloksiin (V99) estää poiston, joten ehto ei voi jäädä orvoksi ja palata
+      // näkyviin, jos tulos lisätään myöhemmin uudelleen. Kutsujan on poistettava ehto ensin.
+      storeValinnantilaAndValinnantulos()
+      val ennen = singleConnectionValintarekisteriDb.getValinnantuloksetForValintatapajono(valintatapajonoOid)
+      ennen.map(_.ehdollisenHyvaksymisenEhtoKoodi) mustEqual Set(Some("muu"))
+      singleConnectionValintarekisteriDb.runBlocking(
+        singleConnectionValintarekisteriDb.deleteValinnantulos(muokkaaja, valinnantulos.copy(poistettava = Some(true)))
+      ) must throwA[PSQLException].like { case e =>
+        e.getMessage must contain("ehdollisen_hyvaksynnan_ehto_valinnantulokset_hakemus_oid_ensin")
+      }
+      singleConnectionValintarekisteriDb.getValinnantuloksetForValintatapajono(valintatapajonoOid) mustEqual ennen
+    }
     "generate muutoshistoria from updates" in {
       storeValinnantilaAndValinnantulos()
       Thread.sleep(1000)

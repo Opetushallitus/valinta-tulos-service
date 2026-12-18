@@ -246,6 +246,26 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
       db.getPoistetutValinnantuloksetForHakukohteet(Seq(hakukohdeOid), ikkunanAlku, loppu) must beEmpty
     }
 
+    "not detect a hakukohde whose ehto or valinnantulos was deleted before the window" in {
+      tallennaHakukohde()
+      tallennaValinnantila()
+      tallennaOhjaus()
+      tallennaEhto()
+      poistaEhto()
+      // Kontrolli: poisto osuu ikkunaan, joka kattaa sen.
+      db.getChangedHakukohdeoidsForValinnantulokset(alku, loppu) must_== List(hakukohdeOid)
+
+      // Aiemmassa ikkunassa poistettu ehto ei saa tuoda hakukohdetta uudelleen mukaan.
+      val ehdonPoistonJalkeen = nyt()
+      db.getChangedHakukohdeoidsForValinnantulokset(ehdonPoistonJalkeen, loppu) must beEmpty
+
+      // Sama aiemmassa ikkunassa poistetulle valinnantulokselle.
+      db.deleteSijoitteluResultsForHakemusInHakukohde(hakemusOid, hakukohdeOid)
+      val tuloksenPoistonJalkeen = nyt()
+      db.getChangedHakukohdeoidsForValinnantulokset(tuloksenPoistonJalkeen, loppu) must beEmpty
+      db.getPoistetutValinnantuloksetForHakukohteet(Seq(hakukohdeOid), tuloksenPoistonJalkeen, loppu) must beEmpty
+    }
+
     "detect a hakukohde whose only change is a tilankuvaus" in {
       tallennaHakukohde()
       tallennaValinnantila()
