@@ -48,6 +48,9 @@ class ValintarekisteriDb(config: DbConfig, isItProfile:Boolean = false) extends 
       )
       .outOfOrder(true)
       .locations("db/migration-vts")
+      // Istuntokohtainen lukko: transaktionaalinen lukko pitää transaktion auki, jolloin
+      // CREATE INDEX CONCURRENTLY jää odottamaan sitä loputtomiin.
+      .configuration(java.util.Collections.singletonMap("flyway.postgresql.transactional.lock", "false"))
 
     Timer.timed("Flyway migration") {
       m.load().migrate().migrationsExecuted

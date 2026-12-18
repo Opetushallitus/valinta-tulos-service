@@ -22,12 +22,14 @@ case class SiirtotiedostoVastaanotto(henkiloOid: String,
                                      deletedBy: Option[String],
                                      deletedSelite: Option[String])
 
+// Poistetulla ilmoittautumisella deletedAt on poistohetki, timestamp sama ja muut kentät poistetun rivin viimeiset arvot.
 case class SiirtotiedostoIlmoittautuminen(henkiloOid: String,
                                           hakukohdeOid: HakukohdeOid,
                                           tila: SijoitteluajonIlmoittautumistila,
                                           ilmoittaja: String,
                                           selite: String,
-                                          timestamp: String)
+                                          timestamp: String,
+                                          deletedAt: Option[String] = None)
 
 case class SiirtotiedostoPagingParams(executionId: String,
                                       fileNumber: Int,
@@ -54,7 +56,10 @@ case class SiirtotiedostoValinnantulos(hakukohdeOid: HakukohdeOid,
                                        hyvaksyttyVarasijalta: Option[Boolean],
                                        hyvaksyPeruuntunut: Option[Boolean],
                                        valinnantilanViimeisinMuutos: String,
-                                       muokattu: String)
+                                       muokattu: String,
+                                       // Poistetulla valinnantuloksella poistohetki; muokattu sama. Vain valinnantilan
+                                       // kentät ovat poistetun rivin viimeiset arvot, muut puuttuvat.
+                                       deletedAt: Option[String] = None)
 
 case class SiirtotiedostoValintatapajonoRecord(tasasijasaanto: String,
                                                oid: ValintatapajonoOid,
@@ -111,14 +116,19 @@ case class SiirtotiedostoYos(henkiloOid: String,
                              paatettavatOikeudet: List[SiirtotiedostoPaatettavaOpiskeluOikeus],
                              systemTime: String)
 
+// Poistetulla hakutoiveella deletedAt on poistohetki, systemTime sama ja muut kentät poistetun rivin viimeiset arvot.
 case class SiirtotiedostoHyvaksyttyJulkaistuHakutoive(henkiloOid: String,
                                                       hakukohdeOid: String,
                                                       hyvaksyttyJaJulkaistu: String, //timestamp
                                                       ilmoittaja: String,
                                                       selite: String,
-                                                      systemTime: String)
+                                                      systemTime: String,
+                                                      deletedAt: Option[String] = None)
 
-case class SiirtotiedostoProcessInfo(entityTotals: Map[String, Long])
+// queryStart on kyselyiden alkuhetki (ikkunan alku miinus päällekkäisyys), overlapMinutes päällekkäisyys minuutteina.
+case class SiirtotiedostoProcessInfo(entityTotals: Map[String, Long],
+                                     queryStart: Option[String] = None,
+                                     overlapMinutes: Option[Int] = None)
 
 case class SiirtotiedostoProcess(id: Long,
                                  executionId: String,
@@ -186,10 +196,69 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                   where lower(ehe.system_time) >= $s::timestamptz
                   and lower(ehe.system_time) <= $e::timestamptz
               union all
+                select distinct tk.hakukohde_oid from tilat_kuvaukset tk
+                  where lower(tk.system_time) >= $s::timestamptz
+                  and lower(tk.system_time) <= $e::timestamptz
+              union all
+                -- History-rivin upper(system_time) on hetki, jolloin rivi poistettiin tai korvattiin uudella
+                -- versiolla. Korvaamiset näkyvät jo päätaulun lower(system_time):ssa, joten tämä lisää poistot.
+                select distinct vth.hakukohde_oid from valinnantilat_history vth
+                  where upper(vth.system_time) >= $s::timestamptz
+                  and upper(vth.system_time) <= $e::timestamptz
+              union all
                 select distinct ehh.hakukohde_oid from ehdollisen_hyvaksynnan_ehto_history ehh
-                  where lower(ehh.system_time) >= $s::timestamptz
-                  and lower(ehh.system_time) <= $e::timestamptz
-              """.as[HakukohdeOid]).toList
+                  where upper(ehh.system_time) >= $s::timestamptz
+                  and upper(ehh.system_time) <= $e::timestamptz
+              """.as[HakukohdeOid]).toList.distinct
+    }
+  }
+
+  /**
+   * Poistettu avain: päätaulussa ei ole avainta, ja avaimen uusin history-rivi päättyi aikavälillä
+   * (upper(system_time) välillä [s, e]). Poistohetki on tämän rivin upper(system_time) ja arvot sen arvot.
+   * Jos avaimella on aikavälin jälkeen päättynyt rivi, avain poistettiin vasta aikavälin jälkeen: aikavälillä
+   * päättynyt rivi on silloin poistoa edeltävä versio, ja poisto lähtee oikealla hetkellä ja arvoilla siinä
+   * ikkunassa, johon se osuu. Poistettu ja myöhemmin uudelleen lisätty avain ei ole poisto: voimassa oleva rivi
+   * lähtee omassa ikkunassaan. Saman transaktion lisäys ja poisto jättää tyhjän aikavälin (upper on null), joka ei
+   * osu rajauksiin.
+   */
+  override def getPoistetutValinnantuloksetForHakukohteet(hakukohdeOids: Seq[HakukohdeOid], s: String, e: String): Seq[SiirtotiedostoValinnantulos] = {
+    if (hakukohdeOids.isEmpty) {
+      Seq.empty
+    } else {
+      val inParam = hakukohdeOids.map(oid => s"'$oid'").mkString(",")
+      timed(s"Getting deleted valinnantulokset for ${hakukohdeOids.size} hakukohdes between $s and $e", 100) {
+        runBlocking(
+          sql"""select distinct on (vth.hakukohde_oid, vth.valintatapajono_oid, vth.hakemus_oid)
+                  vth.hakukohde_oid,
+                  vth.valintatapajono_oid,
+                  vth.hakemus_oid,
+                  coalesce(vth.henkilo_oid, ''),
+                  vth.tila,
+                  null, null, null, null, null,
+                  null, null, null,
+                  null, null, null,
+                  vth.tilan_viimeisin_muutos,
+                  upper(vth.system_time) as muokattu,
+                  upper(vth.system_time) as deleted_at
+                from valinnantilat_history vth
+                where vth.hakukohde_oid in(#$inParam)
+                  and upper(vth.system_time) >= $s::timestamptz
+                  and upper(vth.system_time) <= $e::timestamptz
+                  and not exists (
+                    select 1 from valinnantilat ti
+                    where ti.hakukohde_oid = vth.hakukohde_oid
+                      and ti.valintatapajono_oid = vth.valintatapajono_oid
+                      and ti.hakemus_oid = vth.hakemus_oid)
+                  and not exists (
+                    select 1 from valinnantilat_history myohempi
+                    where myohempi.hakukohde_oid = vth.hakukohde_oid
+                      and myohempi.valintatapajono_oid = vth.valintatapajono_oid
+                      and myohempi.hakemus_oid = vth.hakemus_oid
+                      and upper(myohempi.system_time) > $e::timestamptz)
+                order by vth.hakukohde_oid, vth.valintatapajono_oid, vth.hakemus_oid, upper(vth.system_time) desc
+            """.as[SiirtotiedostoValinnantulos])
+      }
     }
   }
 
@@ -279,21 +348,48 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
     }
   }
 
+  // Voimassa olevat aikavälillä muuttuneet rivit ja aikavälillä poistetut rivit (poistetun avaimen sääntö kuten
+  // getPoistetutValinnantuloksetForHakukohteet). Avain on joko voimassa tai poistettu, joten haarat eivät mene päällekkäin.
   override def getHyvaksyttyJulkaistuHakutoivePage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoHyvaksyttyJulkaistuHakutoive] = {
     timed(s"Hyväksyttyjen ja julkaistujen hakutoiveiden haku parametreilla $params", 100) {
       runBlocking(
-        sql"""select
-                  henkilo,
-                  hakukohde,
-                  hyvaksytty_ja_Julkaistu,
-                  ilmoittaja,
-                  selite,
-                  lower(system_time)
-                from hyvaksytyt_ja_julkaistut_hakutoiveet hjh
-              where
-                  lower(hjh.system_time) >= ${params.start}::timestamptz
-                  and lower(hjh.system_time) <= ${params.end}::timestamptz
-              order by lower(hjh.system_time) desc, hakukohde, henkilo
+        sql"""select henkilo, hakukohde, hyvaksytty_ja_julkaistu, ilmoittaja, selite, aikaleima, deleted_at
+              from (
+                select
+                    henkilo,
+                    hakukohde,
+                    hyvaksytty_ja_julkaistu,
+                    ilmoittaja,
+                    selite,
+                    lower(system_time) as aikaleima,
+                    null::timestamptz as deleted_at
+                  from hyvaksytyt_ja_julkaistut_hakutoiveet hjh
+                  where lower(hjh.system_time) >= ${params.start}::timestamptz
+                    and lower(hjh.system_time) <= ${params.end}::timestamptz
+                union all
+                select * from (
+                  select distinct on (hjhh.henkilo, hjhh.hakukohde)
+                      hjhh.henkilo,
+                      hjhh.hakukohde,
+                      hjhh.hyvaksytty_ja_julkaistu,
+                      hjhh.ilmoittaja,
+                      hjhh.selite,
+                      upper(hjhh.system_time) as aikaleima,
+                      upper(hjhh.system_time) as deleted_at
+                    from hyvaksytyt_ja_julkaistut_hakutoiveet_history hjhh
+                    where upper(hjhh.system_time) >= ${params.start}::timestamptz
+                      and upper(hjhh.system_time) <= ${params.end}::timestamptz
+                      and not exists (
+                        select 1 from hyvaksytyt_ja_julkaistut_hakutoiveet hjh
+                        where hjh.henkilo = hjhh.henkilo and hjh.hakukohde = hjhh.hakukohde)
+                      and not exists (
+                        select 1 from hyvaksytyt_ja_julkaistut_hakutoiveet_history myohempi
+                        where myohempi.henkilo = hjhh.henkilo and myohempi.hakukohde = hjhh.hakukohde
+                          and upper(myohempi.system_time) > ${params.end}::timestamptz)
+                    order by hjhh.henkilo, hjhh.hakukohde, upper(hjhh.system_time) desc
+                ) poistetut
+              ) hakutoiveet
+              order by aikaleima desc, hakukohde, henkilo
                   limit ${params.pageSize}
                   offset ${params.offset}
               """.as[SiirtotiedostoHyvaksyttyJulkaistuHakutoive]).toList
@@ -321,14 +417,37 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
     }
   }
 
+  // Voimassa olevat aikavälillä muuttuneet ja aikavälillä poistetut ilmoittautumiset, kuten hyväksytyillä ja julkaistuilla.
   override def getIlmoittautumisetPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoIlmoittautuminen] = {
     timed(s"Getting ilmoittautumiset for params $params", 100) {
       runBlocking(
-        sql"""select henkilo, hakukohde, tila, ilmoittaja, selite, lower(system_time)
-                from ilmoittautumiset
-                    where (lower(system_time) >= ${params.start}::timestamptz)
-                    and (lower(system_time) <= ${params.end}::timestamptz)
-                order by lower(system_time) desc, hakukohde, henkilo limit ${params.pageSize} offset ${params.offset};""".as[SiirtotiedostoIlmoittautuminen]).toList
+        sql"""select henkilo, hakukohde, tila, ilmoittaja, selite, aikaleima, deleted_at
+              from (
+                select henkilo, hakukohde, tila, ilmoittaja, selite, lower(system_time) as aikaleima,
+                       null::timestamptz as deleted_at
+                  from ilmoittautumiset
+                  where lower(system_time) >= ${params.start}::timestamptz
+                    and lower(system_time) <= ${params.end}::timestamptz
+                union all
+                select * from (
+                  select distinct on (ih.henkilo, ih.hakukohde)
+                      ih.henkilo, ih.hakukohde, ih.tila, ih.ilmoittaja, ih.selite,
+                      upper(ih.system_time) as aikaleima,
+                      upper(ih.system_time) as deleted_at
+                    from ilmoittautumiset_history ih
+                    where upper(ih.system_time) >= ${params.start}::timestamptz
+                      and upper(ih.system_time) <= ${params.end}::timestamptz
+                      and not exists (
+                        select 1 from ilmoittautumiset i
+                        where i.henkilo = ih.henkilo and i.hakukohde = ih.hakukohde)
+                      and not exists (
+                        select 1 from ilmoittautumiset_history myohempi
+                        where myohempi.henkilo = ih.henkilo and myohempi.hakukohde = ih.hakukohde
+                          and upper(myohempi.system_time) > ${params.end}::timestamptz)
+                    order by ih.henkilo, ih.hakukohde, upper(ih.system_time) desc
+                ) poistetut
+              ) ilmoittautumiset_ja_poistot
+              order by aikaleima desc, hakukohde, henkilo limit ${params.pageSize} offset ${params.offset};""".as[SiirtotiedostoIlmoittautuminen]).toList
     }
   }
 
@@ -356,8 +475,11 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                   case when upper(ti.system_time) is null then lower(ti.system_time) else upper(ti.system_time) end,
                   case when upper(eh.system_time) is null then lower(eh.system_time) else upper(eh.system_time) end,
                   case when upper(tu.system_time) is null then lower(tu.system_time) else upper(tu.system_time) end,
-                  case when upper(tk.system_time) is null then lower(tk.system_time) else upper(tk.system_time) end
-                ) as muokattu
+                  case when upper(tk.system_time) is null then lower(tk.system_time) else upper(tk.system_time) end,
+                  -- Poistettu (tai korvattu) ehto: muokattu siirtyy poistohetkeen, jotta ehdoton rivi on uusin versio.
+                  ehh.viimeisin_muutos
+                ) as muokattu,
+                null as deleted_at
             from valinnantilat as ti
             left join ehdollisen_hyvaksynnan_ehto as eh on eh.hakemus_oid = ti.hakemus_oid
                 and eh.valintatapajono_oid = ti.valintatapajono_oid
@@ -369,6 +491,15 @@ trait SiirtotiedostoRepositoryImpl extends SiirtotiedostoRepository with Valinta
                 and ti.hakukohde_oid = tk.hakukohde_oid
             left join valinnantilan_kuvaukset vk
               on tk.tilankuvaus_hash = vk.hash
+            left join (
+                select hakukohde_oid, valintatapajono_oid, hakemus_oid, max(upper(system_time)) as viimeisin_muutos
+                from ehdollisen_hyvaksynnan_ehto_history
+                where hakukohde_oid in(#$inParam)
+                group by hakukohde_oid, valintatapajono_oid, hakemus_oid
+              ) ehh
+              on ehh.hakukohde_oid = ti.hakukohde_oid
+                and ehh.valintatapajono_oid = ti.valintatapajono_oid
+                and ehh.hakemus_oid = ti.hakemus_oid
             where ti.hakukohde_oid in(#$inParam)
         """.as[SiirtotiedostoValinnantulos].map(_.toSet.toSeq))
     }

@@ -16,8 +16,7 @@ class SiirtotiedostoPalveluClient(config: SiirtotiedostoConfig) extends Logging 
   logger.info(s"Created siirtotiedostoclient with config $config")
   val saveRetryCount = 2
 
-  implicit val formats: Formats = DefaultFormats ++ Oids.getSerializers() ++
-    List(new ValinnantilaSerializer, new VastaanottoActionSerializer, new IlmoittautumistilaSerializer)
+  implicit val formats: Formats = SiirtotiedostoPalveluClient.formats
 
   def saveSiirtotiedosto[T](contentType: String,
                             content: Seq[T],
@@ -35,7 +34,7 @@ class SiirtotiedostoPalveluClient(config: SiirtotiedostoConfig) extends Logging 
             "",
             executionId,
             fileNumber,
-            new ByteArrayInputStream(write(content).getBytes()),
+            new ByteArrayInputStream(SiirtotiedostoPalveluClient.toJson(content).getBytes()),
             saveRetryCount).key
       } else {
         logger.info("($executionId) Ei tallennettavaa!")
@@ -47,4 +46,12 @@ class SiirtotiedostoPalveluClient(config: SiirtotiedostoConfig) extends Logging 
         throw e
     }
   }
+}
+
+object SiirtotiedostoPalveluClient {
+  // Siirtotiedostojen JSON-muoto, jota Ovaran stg-mallit lukevat; ks. SiirtotiedostoJsonSpec.
+  val formats: Formats = DefaultFormats ++ Oids.getSerializers() ++
+    List(new ValinnantilaSerializer, new VastaanottoActionSerializer, new IlmoittautumistilaSerializer)
+
+  def toJson[T](content: Seq[T]): String = write(content)(formats)
 }

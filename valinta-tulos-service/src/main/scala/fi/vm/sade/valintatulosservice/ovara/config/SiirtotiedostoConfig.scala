@@ -10,4 +10,6 @@ case class SiirtotiedostoConfig(aws_region: String,
                                 hyvaksytytJulkaistutSize: Int,
                                 lukuvuosimaksutSize: Int,
                                 hakukohdeGroupSize: Int,
-                                yosSize: Int)
+                                yosSize: Int,
+                                // Kuinka monta minuuttia ennen edellisen ikkunan loppua kyselyt alkavat (ks. SiirtotiedostoService).
+                                overlapMinutes: Int)
