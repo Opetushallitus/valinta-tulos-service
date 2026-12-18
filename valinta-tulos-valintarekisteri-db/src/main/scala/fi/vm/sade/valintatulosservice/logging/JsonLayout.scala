@@ -12,8 +12,8 @@ import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
 
 /**
- * Log4j-layout, joka muotoilee lokitapahtuman yhdeksi JSON-riviksi. Käytössä ovara-eräajon
- * (ovara-valinta-tulos) lokissa, joka päätyy CloudWatchiin.
+ * Log4j-layout, joka muotoilee lokitapahtuman yhdeksi JSON-riviksi. Käytössä valinta-tulos-servicen ja
+ * ovara-eräajon (ovara-valinta-tulos) sovelluslokeissa, jotka päätyvät CloudWatchiin.
  *
  * Kentät ovat samat kuin muiden palveluiden JSON-lokeissa (mm. suorituspalvelu, kouta-backend): time, level,
  * logger, thread, message, lokituskonteksti (MDC) juuritason kenttinä sekä virheen stack_trace rivitaulukkona.

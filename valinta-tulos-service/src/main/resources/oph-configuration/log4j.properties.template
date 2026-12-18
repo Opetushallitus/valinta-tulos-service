@@ -12,8 +12,9 @@ log4j.appender.FILE.Threshold=DEBUG
 log4j.appender.FILE.File=${user.home}/tomcat/logs/oph-valintatulosservice.log
 log4j.appender.FILE=org.apache.log4j.RollingFileAppender
 log4j.appender.FILE.Append=true
-log4j.appender.FILE.layout=org.apache.log4j.PatternLayout
-log4j.appender.FILE.layout.ConversionPattern=%d{yyyy-MM-dd'T'HH:mm:ss.SSSX} %-5p {%X{user}} [%t] %-5p %c: %m%n
+# Sovellusloki kirjoitetaan JSON-muodossa, yksi olio per rivi, samoilla kentillä kuin ovara-eräajossa
+# (vrt. ovara-valinta-tulos/src/main/resources/oph-configuration/log4j.properties).
+log4j.appender.FILE.layout=fi.vm.sade.valintatulosservice.logging.JsonLayout
 log4j.appender.FILE.MaxFileSize=10MB
 log4j.appender.FILE.MaxBackupIndex=100
 {% endraw %}
