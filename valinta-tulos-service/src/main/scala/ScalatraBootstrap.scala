@@ -164,15 +164,17 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         valintarekisteriDb
       )
 
-      // Kaikki /cas/haku-rajapinnat vaativat roolin APP_VALINTATULOSSERVICE_CRUD. Hyväksyttyjen listaus, hakemuksen
-      // tulos ja ilmoittautuminen on tarkoitettu OPH:n palvelukäyttäjille (oma-opintopolku, Oili, ataru), joten ne
-      // vaativat lisäksi CRUD-oikeuden juuriorganisaatiossa. Muiden organisaatioiden CRUD-oikeus ei niihin riitä.
-      val ophRoles = Set(Role.VALINTATULOSSERVICE_CRUD_OPH)
+      // Vain ensimmäinen täsmäävä reitti ratkaisee. Hyväksyttyjen listaus ja ilmoittautuminen on tarkoitettu OPH:n
+      // palvelukäyttäjille (oma-opintopolku, Oili, ataru), joten ne vaativat CRUD-oikeuden juuriorganisaatiossa.
+      // Hakemuksen tulosta kutsuvat myös muut organisaatiot: ValintatulosServlet tarkistaa sen oikeudet ja rajaa
+      // tuloksen kutsujan organisaatioiden hakukohteisiin, joten suodatin vaatii siihen vain kirjautumisen.
+      // Muut /cas/haku-rajapinnat vaativat roolin APP_VALINTATULOSSERVICE_CRUD.
+      val ophRoles = Set(Role.VALINTATULOSSERVICE_CRUD, Role.VALINTATULOSSERVICE_CRUD_OPH)
       val casHakuRoles = Seq(
-        "/cas/haku/*" -> Set(Role.VALINTATULOSSERVICE_CRUD),
         "/cas/haku/:hakuOid/hyvaksytyt" -> ophRoles,
-        "/cas/haku/:hakuOid/hakemus/:hakemusOid" -> ophRoles,
-        "/cas/haku/:hakuOid/hakemus/:hakemusOid/ilmoittaudu" -> ophRoles)
+        "/cas/haku/:hakuOid/hakemus/:hakemusOid" -> Set.empty[Role],
+        "/cas/haku/:hakuOid/hakemus/:hakemusOid/ilmoittaudu" -> ophRoles,
+        "/cas/haku/*" -> Set(Role.VALINTATULOSSERVICE_CRUD))
       context.addFilter("cas", createCasFilter(casSessionService, casHakuRoles))
         .addMappingForUrlPatterns(util.EnumSet.allOf(classOf[DispatcherType]), true, "/cas/haku/*")
       context.addFilter("kelaCas", createCasFilter(casSessionService, Seq.empty))
@@ -183,7 +185,9 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         vastaanottoService,
         ilmoittautumisService,
         valintarekisteriDb,
-        hakemustenTulosHakuLock
+        hakemustenTulosHakuLock,
+        hakuService,
+        authorizer
       ),
         "/cas/haku", "cas/haku")
       context.mount(new KelaServlet(audit, new KelaService(HakijaResolver(appConfig), hakuService, valintarekisteriDb), valintarekisteriDb), "/cas/kela", "cas/kela")
