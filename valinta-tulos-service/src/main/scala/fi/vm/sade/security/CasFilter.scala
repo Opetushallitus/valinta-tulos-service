@@ -13,9 +13,10 @@ import org.scalatra.{CookieOptions, Forbidden, InternalServerError, ScalatraFilt
  *
  * @param roleRequirements Scalatra route patterns and the roles a request matching the pattern must have. Patterns
  *                         are matched against the request path relative to the context path, e.g. a splat pattern
- *                         for a whole prefix or "/cas/haku/:hakuOid/hyvaksytyt" for one route. Every matching pattern
- *                         is checked, so a request may have to satisfy several of them. An empty list only requires
- *                         a valid CAS login.
+ *                         for a whole prefix or "/cas/haku/:hakuOid/hyvaksytyt" for one route. Only the first
+ *                         pattern that matches applies, so list single routes before a splat pattern that covers
+ *                         them. An empty role set means the route only requires a valid CAS login, and the servlet
+ *                         checks access itself. A request that matches no pattern only requires a valid CAS login.
  */
 class CasFilter(cas: CasSessionService, roleRequirements: Seq[(String, Set[Role])] = Seq.empty)
   extends ScalatraFilter with JacksonJsonSupport with LazyLogging {
@@ -32,9 +33,9 @@ class CasFilter(cas: CasSessionService, roleRequirements: Seq[(String, Set[Role]
     ) match {
       case Right((id, session)) =>
         val path = requestPath
-        val missingRoles = requirements.collect {
-          case (pattern, roles) if pattern(path).isDefined && !session.hasEveryRole(roles) => roles -- session.roles
-        }.flatten
+        val missingRoles = requirements.collectFirst {
+          case (pattern, roles) if pattern(path).isDefined => roles -- session.roles
+        }.getOrElse(Set.empty)
         if (missingRoles.nonEmpty) {
           logger.warn(s"User ${session.personOid} does not have roles $missingRoles required for ${request.getMethod} $path")
           halt(Forbidden("error" -> "You don't have the permissions for this"))
