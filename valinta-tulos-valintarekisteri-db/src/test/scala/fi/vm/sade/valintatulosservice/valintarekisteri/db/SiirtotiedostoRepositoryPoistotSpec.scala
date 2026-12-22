@@ -233,6 +233,7 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
       tallennaOhjaus()
       tallennaEhto()
       val ennen = db.getSiirtotiedostoValinnantuloksetForHakukohteet(Seq(hakukohdeOid)).head
+      ennen.ehdollisestiHyvaksyttavissa must beSome(true)
       ennen.ehdollisenHyvaksymisenEhtoKoodi must beSome("muu")
       val ikkunanAlku = nyt()
       poistaEhto()
@@ -240,6 +241,7 @@ class SiirtotiedostoRepositoryPoistotSpec extends Specification with ITSetup wit
       db.getChangedHakukohdeoidsForValinnantulokset(ikkunanAlku, loppu) must_== List(hakukohdeOid)
 
       val jalkeen = db.getSiirtotiedostoValinnantuloksetForHakukohteet(Seq(hakukohdeOid)).head
+      jalkeen.ehdollisestiHyvaksyttavissa must beSome(false)
       jalkeen.ehdollisenHyvaksymisenEhtoKoodi must beNone
       jalkeen.deletedAt must beNone
       onMyohempi(jalkeen.muokattu, ennen.muokattu) must beTrue
