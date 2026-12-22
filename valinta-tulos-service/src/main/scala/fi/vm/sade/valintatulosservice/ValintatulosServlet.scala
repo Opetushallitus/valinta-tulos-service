@@ -1,14 +1,16 @@
 package fi.vm.sade.valintatulosservice
 
 import fi.vm.sade.auditlog.{Audit, Changes, Operation, Target}
+import fi.vm.sade.security.{AuthorizationFailedException, OrganizationHierarchyAuthorizer}
 import fi.vm.sade.sijoittelu.tulos.dto.IlmoittautumisTila
 import fi.vm.sade.sijoittelu.tulos.dto.raportointi.HakijaDTO
 import fi.vm.sade.valintatulosservice.config.VtsAppConfig.VtsAppConfig
 import fi.vm.sade.valintatulosservice.domain._
 import fi.vm.sade.valintatulosservice.json.{JsonFormats, JsonStreamWriter, StreamingFailureException}
 import fi.vm.sade.valintatulosservice.ohjausparametrit.{Ohjausparametrit, Vastaanottoaikataulu}
+import fi.vm.sade.valintatulosservice.security.{Role, Session}
 import fi.vm.sade.valintatulosservice.streamingresults.{HakemustenTulosHakuLock, StreamingValintatulosService}
-import fi.vm.sade.valintatulosservice.tarjonta.{Haku, YhdenPaikanSaanto}
+import fi.vm.sade.valintatulosservice.tarjonta.{Haku, HakuService, YhdenPaikanSaanto}
 import fi.vm.sade.valintatulosservice.valintarekisteri.db.SessionRepository
 import fi.vm.sade.valintatulosservice.valintarekisteri.domain._
 import org.json4s.Extraction
@@ -29,7 +31,9 @@ class ValintatulosServlet(audit: Audit,
                           vastaanottoService: VastaanottoService,
                           ilmoittautumisService: IlmoittautumisService,
                           val sessionRepository: SessionRepository,
-                          hakemustenTulosHakuLock: HakemustenTulosHakuLock)
+                          hakemustenTulosHakuLock: HakemustenTulosHakuLock,
+                          hakuService: HakuService,
+                          authorizer: OrganizationHierarchyAuthorizer)
                          (implicit val swagger: Swagger,
                           appConfig: VtsAppConfig) extends VtsServletBase with CasAuthenticatedServlet {
   protected val applicationDescription = "Julkinen valintatulosten REST API"
@@ -94,15 +98,20 @@ class ValintatulosServlet(audit: Audit,
   // Real return type cannot be used because of unsupported scala enumerations: https://github.com/scalatra/scalatra/issues/343
   lazy val getHakemusSwagger: OperationBuilder = (apiOperation[Unit]("getHakemus")
     summary "Hae hakemuksen tulokset."
-    description ("Palauttaa tyyppiä Hakemuksentulos. Esim:\n" +
+    description ("Palauttaa tyyppiä Hakemuksentulos. Juuriorganisaation APP_VALINTATULOSSERVICE_CRUD-oikeudella tulos " +
+      "palautetaan rajaamatta. Muuten vaaditaan APP_SIJOITTELU_READ_UPDATE, ja tulos rajataan niiden organisaatioiden " +
+      "(aliorganisaatioineen) ja hakukohderyhmien hakukohteisiin, joissa kutsujalla on se: muiden organisaatioiden " +
+      "hakutoiveet poistetaan, ja jos yhtään hakutoivetta ei jää jäljelle, vastataan 404. Esim:\n" +
       pretty(Extraction.decompose(exampleHakemuksenTulos)))
     parameter pathParam[String]("hakuOid").description("Haun oid")
     parameter pathParam[String]("hakemusOid").description("Hakemuksen oid, jonka tulokset halutaan")
     tags swaggerGroupTag)
   get("/:hakuOid/hakemus/:hakemusOid", operation(getHakemusSwagger)) {
+    val session = authenticate.session
+    val rajaus = hakemuksenTuloksenRajaus(session)
     val hakemusOidString = params("hakemusOid")
     auditLog(Map("hakuOid" -> params("hakuOid"), "hakemusOid" -> hakemusOidString), HakemuksenLuku)
-    valintatulosService.hakemuksentulos(HakemusOid(hakemusOidString)) match {
+    valintatulosService.hakemuksentulos(HakemusOid(hakemusOidString)).flatMap(tulos => rajaa(tulos, rajaus, session)) match {
       case Some(tulos) => {
         try {
           val oikeudet = valintatulosService.haePaattyneetOpiskeluoikeudet(tulos)
@@ -116,6 +125,53 @@ class ValintatulosServlet(audit: Audit,
       case _ => NotFound("error" -> "Not found")
     }
   }
+
+  private val hakemuksenTuloksenRajauksenRooli: Role = Role.SIJOITTELU_READ_UPDATE
+
+  /**
+   * Juuriorganisaation CRUD-oikeudella (OPH:n palvelukäyttäjät) tulosta ei rajata. Muuten kutsujalla on oltava
+   * APP_SIJOITTELU_READ_UPDATE, ja tulos rajataan hakukohteisiin, joiden organisaatiossa (tai sen
+   * yläorganisaatiossa) tai hakukohderyhmässä kutsujalla on se. Asiakkaan päätöksellä rajaukseen johtaa vain tämä
+   * oikeus: esimerkiksi pelkällä APP_SIJOITTELU_CRUD- tai APP_SIJOITTELU_READ-oikeudella vastataan 403.
+   * Palauttaa None, kun tulosta ei rajata.
+   */
+  private def hakemuksenTuloksenRajaus(session: Session): Option[HakukohdeOid => Boolean] = {
+    if (session.hasEveryRole(Set(Role.VALINTATULOSSERVICE_CRUD, Role.VALINTATULOSSERVICE_CRUD_OPH))) {
+      None
+    } else if (session.hasAnyRole(Set(hakemuksenTuloksenRajauksenRooli))) {
+      Some(hakukohdeOid => saaNahdaHakukohteen(session, hakukohdeOid))
+    } else {
+      logger.warn(s"Käyttäjällä ${session.personOid} ei ole juuriorganisaation CRUD-oikeutta eikä roolia $hakemuksenTuloksenRajauksenRooli")
+      throw new AuthorizationFailedException(s"User ${session.personOid} has no rights to read hakemus results")
+    }
+  }
+
+  /**
+   * Hakukohde, jota ei saada haettua, evätään, ellei hakukohderyhmä salli sitä: koko pyynnön kaataminen estäisi
+   * kutsujaa näkemästä niitäkin hakutoiveita, joihin sillä on oikeus.
+   */
+  private def saaNahdaHakukohteen(session: Session, hakukohdeOid: HakukohdeOid): Boolean = {
+    val organisaatiot = hakuService.getHakukohde(hakukohdeOid) match {
+      case Right(hakukohde) => hakukohde.organisaatioOiditAuktorisointiin
+      case Left(e) =>
+        logger.warn(s"Hakukohteen $hakukohdeOid haku organisaatiorajausta varten epäonnistui, se sallitaan vain hakukohderyhmän perusteella", e)
+        Set.empty[String]
+    }
+    authorizer.checkAccessWithHakukohderyhmat(session, organisaatiot, Set(hakemuksenTuloksenRajauksenRooli), hakukohdeOid).isRight
+  }
+
+  private def rajaa(tulos: Hakemuksentulos, rajaus: Option[HakukohdeOid => Boolean], session: Session): Option[Hakemuksentulos] =
+    rajaus match {
+      case None => Some(tulos)
+      case Some(salliHakukohde) =>
+        val rajattu = HakemuksenTuloksenOrganisaatiorajaus.rajaa(tulos, salliHakukohde)
+        val ennen = tulos.hakutoiveet.size
+        val jalkeen = rajattu.map(_.hakutoiveet.size).getOrElse(0)
+        if (ennen != jalkeen) {
+          logger.info(s"Organisaatiorajaus poisti hakemuksen ${tulos.hakemusOid} tuloksesta ${ennen - jalkeen} hakutoivetta $ennen hakutoiveesta käyttäjältä ${session.personOid}")
+        }
+        rajattu
+    }
 
   private def tulosWithOikeudet(tulos: Hakemuksentulos, oikeudet: List[(Hakutoiveentulos, Option[String])]): Hakemuksentulos = {
     val toiveet: List[Hakutoiveentulos] = oikeudet.map { case (toive, toiveenOikeudet) =>
