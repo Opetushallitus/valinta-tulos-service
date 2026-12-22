@@ -16,14 +16,19 @@ trait SiirtotiedostoRepository {
 
   def getSiirtotiedostoValinnantuloksetForHakukohteet(hakukohdeOids: Seq[HakukohdeOid]): Seq[SiirtotiedostoValinnantulos]
 
+  /** Aikavälillä poistetut valinnantulokset (deletedAt asetettu) annetuista hakukohteista. */
+  def getPoistetutValinnantuloksetForHakukohteet(hakukohdeOids: Seq[HakukohdeOid], s: String, e: String): Seq[SiirtotiedostoValinnantulos]
+
   def getVastaanototPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoVastaanotto]
 
+  /** Aikavälillä muuttuneet ja poistetut ilmoittautumiset. */
   def getIlmoittautumisetPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoIlmoittautuminen]
 
   def getValintatapajonotPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoValintatapajonoRecord]
 
   def getJonosijatPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoJonosija]
 
+  /** Aikavälillä muuttuneet ja poistetut hyväksytyt ja julkaistut hakutoiveet. */
   def getHyvaksyttyJulkaistuHakutoivePage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoHyvaksyttyJulkaistuHakutoive]
 
   def getLukuvuosimaksuPage(params: SiirtotiedostoPagingParams): List[SiirtotiedostoLukuvuosimaksu]

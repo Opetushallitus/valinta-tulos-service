@@ -181,7 +181,8 @@ trait ValintarekisteriResultExtractors {
     tila = SijoitteluajonIlmoittautumistila(r.nextString),
     ilmoittaja = r.nextString(),
     selite = r.nextString,
-    timestamp = r.nextString
+    timestamp = r.nextString,
+    deletedAt = r.nextStringOption()
   ))
 
   protected implicit val getSiirtotiedostoYosResult: GetResult[SiirtotiedostoYos] = GetResult(r => SiirtotiedostoYos(
@@ -281,7 +282,8 @@ trait ValintarekisteriResultExtractors {
     hyvaksyttyVarasijalta = r.nextBooleanOption,
     hyvaksyPeruuntunut = r.nextBooleanOption,
     valinnantilanViimeisinMuutos = r.nextString(),
-    muokattu = r.nextString()
+    muokattu = r.nextString(),
+    deletedAt = r.nextStringOption()
   ))
 
   protected implicit val getSiirtotiedostoJonosijaResult: GetResult[SiirtotiedostoJonosija] = GetResult(r => SiirtotiedostoJonosija(
@@ -307,7 +309,8 @@ trait ValintarekisteriResultExtractors {
     hyvaksyttyJaJulkaistu = r.nextString(),
     ilmoittaja = r.nextString(),
     selite = r.nextString(),
-    systemTime = r.nextString()
+    systemTime = r.nextString(),
+    deletedAt = r.nextStringOption()
   ))
 
   protected implicit val getSiirtotiedostoLukuvuosimaksuResult: GetResult[SiirtotiedostoLukuvuosimaksu] = GetResult(r => SiirtotiedostoLukuvuosimaksu(
