@@ -164,9 +164,20 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         valintarekisteriDb
       )
 
-      context.addFilter("cas", createCasFilter(casSessionService, appConfig.securityContext.requiredRoles))
+      // Vain ensimmäinen täsmäävä reitti ratkaisee. Hyväksyttyjen listaus ja ilmoittautuminen on tarkoitettu OPH:n
+      // palvelukäyttäjille (oma-opintopolku, Oili, ataru), joten ne vaativat CRUD-oikeuden juuriorganisaatiossa.
+      // Hakemuksen tulosta kutsuvat myös muut organisaatiot: ValintatulosServlet tarkistaa sen oikeudet ja rajaa
+      // tuloksen kutsujan organisaatioiden hakukohteisiin, joten suodatin vaatii siihen vain kirjautumisen.
+      // Muut /cas/haku-rajapinnat vaativat roolin APP_VALINTATULOSSERVICE_CRUD.
+      val ophRoles = Set(Role.VALINTATULOSSERVICE_CRUD, Role.VALINTATULOSSERVICE_CRUD_OPH)
+      val casHakuRoles = Seq(
+        "/cas/haku/:hakuOid/hyvaksytyt" -> ophRoles,
+        "/cas/haku/:hakuOid/hakemus/:hakemusOid" -> Set.empty[Role],
+        "/cas/haku/:hakuOid/hakemus/:hakemusOid/ilmoittaudu" -> ophRoles,
+        "/cas/haku/*" -> Set(Role.VALINTATULOSSERVICE_CRUD))
+      context.addFilter("cas", createCasFilter(casSessionService, casHakuRoles))
         .addMappingForUrlPatterns(util.EnumSet.allOf(classOf[DispatcherType]), true, "/cas/haku/*")
-      context.addFilter("kelaCas", createCasFilter(casSessionService, Set.empty))
+      context.addFilter("kelaCas", createCasFilter(casSessionService, Seq.empty))
         .addMappingForUrlPatterns(util.EnumSet.allOf(classOf[DispatcherType]), true, "/cas/kela/*")
       context.mount(new ValintatulosServlet(audit,
         valintatulosService,
@@ -174,7 +185,9 @@ class ScalatraBootstrap extends LifeCycle with Logging {
         vastaanottoService,
         ilmoittautumisService,
         valintarekisteriDb,
-        hakemustenTulosHakuLock
+        hakemustenTulosHakuLock,
+        hakuService,
+        authorizer
       ),
         "/cas/haku", "cas/haku")
       context.mount(new KelaServlet(audit, new KelaService(HakijaResolver(appConfig), hakuService, valintarekisteriDb), valintarekisteriDb), "/cas/kela", "cas/kela")
@@ -222,8 +235,8 @@ class ScalatraBootstrap extends LifeCycle with Logging {
     }
   }
 
-  def createCasFilter(casSessionService: CasSessionService, roles: Set[Role]): CasFilter =
-    new CasFilter(casSessionService, roles)
+  def createCasFilter(casSessionService: CasSessionService, roleRequirements: Seq[(String, Set[Role])]): CasFilter =
+    new CasFilter(casSessionService, roleRequirements)
 
 
   override def destroy(context: ServletContext) = {
