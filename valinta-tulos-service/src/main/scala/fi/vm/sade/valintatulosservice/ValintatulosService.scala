@@ -111,7 +111,11 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
       ilmoittautumisenAikaleimat = timed(s"Ilmoittautumisten aikaleimojen haku hakijalle ${h.henkiloOid}", 1000) {
         Map(h.henkiloOid -> valinnantulosRepository.runBlocking(valinnantulosRepository.getIlmoittautumisenAikaleimat(h.henkiloOid)))
       }
-      hakukohdeRecords <- hakukohdeRecordService.getHakukohdeRecords(h.toiveet.map(_.oid)).right.toOption
+      ohjausparametrit = sijoittelutulosService.findOhjausparametritFromOhjausparametritService(h.hakuOid)
+      tulos = valinnantulosRepository.runBlocking(sijoittelutulosService.tulosHakijana(haku.oid, h.oid, h.henkiloOid, ohjausparametrit))
+      tuloksenHakukohdeOidit = tulos.hakutoiveet.map(_.hakukohdeOid).toSet
+      hakukohdeOidit = h.toiveet.map(_.oid).filter(tuloksenHakukohdeOidit.contains)
+      hakukohdeRecords <- hakukohdeRecordService.getHakukohdeRecords(hakukohdeOidit).right.toOption
       vastaanototKausilla <- Some({
         val vastaanototByKausi = hakukohdeRecords
           .collect({ case YPSHakukohde(_, _, koulutuksenAlkamiskausi) => koulutuksenAlkamiskausi })
@@ -122,8 +126,6 @@ class ValintatulosService(valinnantulosRepository: ValinnantulosRepository,
           case YPSHakukohde(oid, _, koulutuksenAlkamiskausi) => oid -> (koulutuksenAlkamiskausi, vastaanototByKausi(koulutuksenAlkamiskausi).map(_.henkiloOid).toSet)
         }).toMap
       })
-      ohjausparametrit = sijoittelutulosService.findOhjausparametritFromOhjausparametritService(h.hakuOid)
-      tulos = valinnantulosRepository.runBlocking(sijoittelutulosService.tulosHakijana(haku.oid, h.oid, h.henkiloOid, ohjausparametrit))
       hakemus <- fetchTulokset(
         haku,
         () => List(h).iterator,
