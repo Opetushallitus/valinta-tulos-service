@@ -123,6 +123,54 @@ class ValintarekisteriDbReadSijoitteluSpec extends Specification with ITSetup wi
       valinnantulokset.size mustEqual 163
       new SimpleDateFormat("yyyy-MM-dd").format(new Date()) mustEqual new SimpleDateFormat("yyyy-MM-dd").format(Date.from(read))
     }
+
+    
+    "get sijoittelun viimeisimmät yhteenvetoluvut" in {
+      val testHakuOid = HakuOid("1.2.246.562.29.99999999991")
+      val testHakukohdeOid = HakukohdeOid("1.2.246.562.20.99999999991")
+      val testSijoitteluajoId = 9999999999999L
+      val jono1Oid = ValintatapajonoOid("test-jono-1")
+      val jono2Oid = ValintatapajonoOid("test-jono-2")
+      val hakemus1Oid = HakemusOid("1.2.246.562.11.99999999991")
+      val hakemus2Oid = HakemusOid("1.2.246.562.11.99999999992")
+      val henkilo1Oid = "1.2.246.562.24.99999999991"
+      val henkilo2Oid = "1.2.246.562.24.99999999992"
+
+      singleConnectionValintarekisteriDb.storeHakukohde(YPSHakukohde(testHakukohdeOid, testHakuOid, Kevat(2024)))
+      singleConnectionValintarekisteriDb.runBlocking(DBIO.seq(
+        sqlu"""insert into sijoitteluajot (id, haku_oid, "start", "end")
+               values ($testSijoitteluajoId, ${testHakuOid.toString}, now(), now())""",
+        sqlu"""insert into sijoitteluajon_hakukohteet (sijoitteluajo_id, haku_oid, hakukohde_oid, kaikki_jonot_sijoiteltu)
+               values ($testSijoitteluajoId, ${testHakuOid.toString}, ${testHakukohdeOid.toString}, true)""",
+        sqlu"""insert into valintaesitykset (hakukohde_oid, valintatapajono_oid, hyvaksytty)
+               values (${testHakukohdeOid.toString}, ${jono1Oid.toString}, null),
+                      (${testHakukohdeOid.toString}, ${jono2Oid.toString}, null)""",
+        sqlu"""insert into valintatapajonot (oid, sijoitteluajo_id, hakukohde_oid, nimi, prioriteetti, tasasijasaanto, aloituspaikat, alkuperaiset_aloituspaikat, alin_hyvaksytty_pistemaara)
+               values (${jono1Oid.toString}, $testSijoitteluajoId, ${testHakukohdeOid.toString}, 'Jono 1', 1, 'Arvonta'::tasasijasaanto, 10, 10, 5.0),
+                      (${jono2Oid.toString}, $testSijoitteluajoId, ${testHakukohdeOid.toString}, 'Jono 2', 2, 'Arvonta'::tasasijasaanto, 10, 10, 5.0)""",
+        singleConnectionValintarekisteriDb.storeValinnantila(
+          ValinnantilanTallennus(hakemus1Oid, jono1Oid, testHakukohdeOid, henkilo1Oid, Perunut, "virkailija")
+        ),
+        singleConnectionValintarekisteriDb.storeValinnantila(
+          ValinnantilanTallennus(hakemus1Oid, jono2Oid, testHakukohdeOid, henkilo1Oid, Varalla, "virkailija")
+        ),
+        singleConnectionValintarekisteriDb.storeValinnantila(
+          ValinnantilanTallennus(hakemus2Oid, jono1Oid, testHakukohdeOid, henkilo2Oid, Perunut, "virkailija")
+        )
+      ))
+
+      singleConnectionValintarekisteriDb.store(
+        VirkailijanVastaanotto(testHakuOid, jono1Oid, henkilo1Oid, hakemus1Oid, testHakukohdeOid, Peru, "virkailija", "testi")
+      )
+
+      val summary = singleConnectionValintarekisteriDb.getLatestSijoitteluSummary(testHakuOid, testHakukohdeOid)
+      val jono1 = summary.find(_.valintatapajonoOid == jono1Oid).get
+      val jono2 = summary.find(_.valintatapajonoOid == jono2Oid).get
+
+      jono1.peruneet mustEqual 2
+      jono2.peruneet mustEqual 0
+    }
+
   }
 
   case class HakemusInfoRecord(selite:String, tilanViimeisinMuutos:Timestamp)

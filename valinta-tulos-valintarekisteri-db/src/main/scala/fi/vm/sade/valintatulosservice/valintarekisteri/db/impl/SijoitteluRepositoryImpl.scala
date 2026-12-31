@@ -85,12 +85,11 @@ trait SijoitteluRepositoryImpl extends SijoitteluRepository with Valintarekister
             and vt.tila in ('Hyvaksytty', 'VarasijaltaHyvaksytty')
         ) as ehdollisesti_hyvaksytyt on true
         left join lateral (
-          select count(*) as value
+          select count(vt.*) as value
             from valinnantilat vt
-            join vastaanotot v on v.hakukohde = vt.hakukohde_oid and vt.henkilo_oid = v.henkilo and v.deleted is null
             where vt.hakukohde_oid = vtj.hakukohde_oid
             and vt.valintatapajono_oid = vtj.oid
-            and v.action = 'Peru'
+            and vt.tila = 'Perunut'
         ) as peruneet on true
         left join lateral (
           select count(*) as value
